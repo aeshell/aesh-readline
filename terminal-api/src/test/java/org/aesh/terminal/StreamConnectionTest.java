@@ -21,6 +21,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
@@ -106,14 +107,22 @@ public class StreamConnectionTest {
         PipedInputStream reader = new PipedInputStream(writer, 4096);
         StreamConnection conn = new StreamConnection(StandardCharsets.UTF_8, reader,
                 new ByteArrayOutputStream());
-        List<int[]> received = new ArrayList<>();
+        // CopyOnWriteArrayList: the handler runs on the reader thread, which
+        // stays alive briefly between openNonBlocking() and close().
+        List<int[]> received = new CopyOnWriteArrayList<>();
         conn.setStdinHandler(recorder(received));
         conn.openNonBlocking();
         conn.close();
         conn.close();
         assertFalse(conn.reading());
-        writer.write("late\n".getBytes(StandardCharsets.UTF_8));
-        writer.flush();
+        try {
+            writer.write("late\n".getBytes(StandardCharsets.UTF_8));
+            writer.flush();
+        } catch (IOException e) {
+            // The reader thread already exited, so the pipe may reject the
+            // write with "Read end dead" -- equally fine, nothing is
+            // delivered either way.
+        }
         Thread.sleep(200);
         assertTrue("No input must be delivered after close", received.isEmpty());
         writer.close();
