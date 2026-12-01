@@ -51,7 +51,16 @@ public class InputrcParser {
     private static final Pattern metaPattern = Pattern.compile("^(\\\\M|M|Meta)-"); // "M-
     private static final Pattern controlPattern = Pattern.compile("^(\\\\C|C|Control)-"); // "M-
 
-    private static final Logger LOGGER = LoggerUtil.getLogger(InputrcParser.class.getName());
+    /**
+     * Lazy logger holder: creating the logger runs the JUL LoggerFinder
+     * ServiceLoader scan over the whole class path, so it must stay out
+     * of {@code <clinit>} (#410 follow-up). The only uses are malformed
+     * inputrc warnings, so normal operation never initializes it.
+     */
+    private static final class Log {
+        static final Logger LOGGER = LoggerUtil.getLogger(InputrcParser.class.getName());
+    }
+
     private static final Pattern variablePattern = Pattern.compile("^set\\s+(\\S+)\\s+(\\S+)$");
     private static final Pattern keyQuoteNamePattern = Pattern.compile("(^\"\\\\\\S+)(\":\\s+)(\\S+)");
     private static final Pattern keyNamePattern = Pattern.compile("(^\\S+)(:\\s+)(\\S+)");
@@ -82,7 +91,7 @@ public class InputrcParser {
      */
     protected static EditMode parseInputrc(InputStream inputStream, EditModeBuilder editMode) {
         if (inputStream == null) {
-            LOGGER.warning("input stream is null, defaulting to emacs mode");
+            Log.LOGGER.warning("input stream is null, defaulting to emacs mode");
             //TODO: create default emacs edit mode
             return new Emacs();
         }
@@ -175,7 +184,7 @@ public class InputrcParser {
             if (VariableValues.getValuesByVariable(variable).contains(value))
                 editMode.addVariable(variable, value);
             else
-                LOGGER.warning("Variable: " + variable + " do not allow value: " + value);
+                Log.LOGGER.warning("Variable: " + variable + " do not allow value: " + value);
         } else
             editMode.addVariable(variable, value);
     }
@@ -297,7 +306,7 @@ public class InputrcParser {
         for (int i = 0; i < length; i++) {
             final int converted = lookupControlKey(Character.toLowerCase(random.charAt(i)));
             if (converted == -1) {
-                LOGGER.warning("ERROR parsing " + random + " keys to aesh. Check your inputrc. Ignoring entry!");
+                Log.LOGGER.warning("ERROR parsing " + random + " keys to aesh. Check your inputrc. Ignoring entry!");
             } else {
                 tmpArray[index++] = converted;
             }

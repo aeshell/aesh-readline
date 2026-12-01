@@ -19,8 +19,6 @@
  */
 package org.aesh.readline.action.mappings;
 
-import java.util.logging.Logger;
-
 import org.aesh.readline.InputProcessor;
 import org.aesh.readline.action.Action;
 import org.aesh.readline.action.SearchAction;
@@ -29,7 +27,6 @@ import org.aesh.terminal.Key;
 import org.aesh.terminal.KeyAction;
 import org.aesh.terminal.utils.ANSI;
 import org.aesh.terminal.utils.IntArrayBuilder;
-import org.aesh.terminal.utils.LoggerUtil;
 import org.aesh.terminal.utils.Parser;
 
 /**
@@ -45,7 +42,6 @@ abstract class SearchHistory implements SearchAction {
     private static final int[] REVERSE_SEARCH_TEXT = Parser.toCodePoints("(reverse-i-search) `");
     private static final int[] FORWARD_SEARCH_TEXT = Parser.toCodePoints("(forward-i-search) `");
     private static final int[] DIVIDER = Parser.toCodePoints("': ");
-    private static final Logger LOGGER = LoggerUtil.getLogger(SearchHistory.class.getName());
 
     SearchHistory(SearchAction.Status defaultAction) {
         this.defaultAction = defaultAction;

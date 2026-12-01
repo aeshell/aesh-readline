@@ -60,7 +60,16 @@ import org.aesh.terminal.utils.Parser;
  */
 public class Readline {
 
-    private static final Logger LOGGER = LoggerUtil.getLogger(Readline.class.getName());
+    /**
+     * Lazy logger holder: creating the logger runs the JUL LoggerFinder
+     * ServiceLoader scan over the whole class path, so it must stay out
+     * of {@code <clinit>} — Readline classes load on every interactive
+     * CLI startup (#410 follow-up). The only use is an already-failing
+     * input processor path, so normal operation never initializes it.
+     */
+    private static final class Log {
+        static final Logger LOGGER = LoggerUtil.getLogger(Readline.class.getName());
+    }
 
     private final ActionDecoder decoder;
     private AeshInputProcessor inputProcessor;
@@ -262,7 +271,7 @@ public class Readline {
     private void processInput() {
         synchronized (this) {
             if (inputProcessor == null) {
-                LOGGER.warning("No inputprocessor in Readline.processInput");
+                Log.LOGGER.warning("No inputprocessor in Readline.processInput");
             } else if (decoder.hasNext()) {
                 readInput();
             }

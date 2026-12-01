@@ -21,7 +21,6 @@ package org.aesh.readline;
 
 import java.util.Arrays;
 import java.util.function.Consumer;
-import java.util.logging.Logger;
 
 import org.aesh.readline.cursor.CursorLocator;
 import org.aesh.readline.prompt.Prompt;
@@ -29,7 +28,6 @@ import org.aesh.terminal.tty.impl.WinSysTerminal;
 import org.aesh.terminal.utils.ANSI;
 import org.aesh.terminal.utils.Config;
 import org.aesh.terminal.utils.IntArrayBuilder;
-import org.aesh.terminal.utils.LoggerUtil;
 import org.aesh.terminal.utils.Parser;
 import org.aesh.terminal.utils.WcWidth;
 
@@ -44,8 +42,6 @@ import org.aesh.terminal.utils.WcWidth;
  * @author <a href="mailto:spederse@redhat.com">Ståle W. Pedersen</a>
  */
 public final class Buffer {
-
-    private static final Logger LOGGER = LoggerUtil.getLogger(Buffer.class.getName());
 
     private int[] line;
     private int cursor;

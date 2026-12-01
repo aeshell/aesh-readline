@@ -1,7 +1,5 @@
 package org.aesh.readline;
 
-import java.util.logging.Logger;
-
 import org.aesh.readline.completion.impl.CompletionHandler;
 import org.aesh.readline.cursor.CursorListener;
 import org.aesh.readline.cursor.Line;
@@ -16,7 +14,6 @@ import org.aesh.terminal.Connection;
 import org.aesh.terminal.tty.Size;
 import org.aesh.terminal.utils.ANSI;
 import org.aesh.terminal.utils.Config;
-import org.aesh.terminal.utils.LoggerUtil;
 import org.aesh.terminal.utils.Parser;
 
 /**
@@ -45,7 +42,6 @@ public class AeshConsoleBuffer implements ConsoleBuffer {
     private String ghostTextStyleOn = ANSI.DIM_STRING;
     private String ghostTextStyleOff = ANSI.DIM_OFF_STRING;
 
-    private static final Logger LOGGER = LoggerUtil.getLogger(AeshConsoleBuffer.class.getName());
     private final CursorListener cursorListener;
 
     /**

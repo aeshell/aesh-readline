@@ -57,7 +57,15 @@ public class AliasManager {
     private File aliasFile;
     private final boolean persistAlias;
 
-    private static final Logger LOGGER = LoggerUtil.getLogger(AliasManager.class.getName());
+    /**
+     * Lazy logger holder: creating the logger runs the JUL LoggerFinder
+     * ServiceLoader scan over the whole class path, so it must stay out
+     * of {@code <clinit>} (#410 follow-up). The only uses are failing
+     * alias file operations, so normal operation never initializes it.
+     */
+    private static final class Log {
+        static final Logger LOGGER = LoggerUtil.getLogger(AliasManager.class.getName());
+    }
 
     /**
      * Creates a new AliasManager with the specified alias file and persistence setting.
@@ -99,9 +107,9 @@ public class AliasManager {
                 }
             }
         } catch (FileNotFoundException e) {
-            LOGGER.warning("Could not find alias file: " + e);
+            Log.LOGGER.warning("Could not find alias file: " + e);
         } catch (IOException e) {
-            LOGGER.warning("Could not read alias file: " + e);
+            Log.LOGGER.warning("Could not read alias file: " + e);
         }
     }
 
@@ -138,7 +146,7 @@ public class AliasManager {
                     }
                 }
             } catch (IOException e) {
-                LOGGER.log(Level.WARNING, "Could not persist to alias file:", e);
+                Log.LOGGER.log(Level.WARNING, "Could not persist to alias file:", e);
             }
         }
     }

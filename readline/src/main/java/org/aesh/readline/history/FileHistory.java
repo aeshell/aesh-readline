@@ -44,7 +44,16 @@ public class FileHistory extends InMemoryHistory {
     private final File historyFile;
     private final FileAccessPermission historyFilePermission;
     private final boolean logging;
-    private static final Logger LOGGER = LoggerUtil.getLogger(FileHistory.class.getName());
+
+    /**
+     * Lazy logger holder: creating the logger runs the JUL LoggerFinder
+     * ServiceLoader scan over the whole class path, so it must stay out
+     * of {@code <clinit>} (#410 follow-up). The only uses are failing
+     * history file reads/writes, so normal operation never initializes it.
+     */
+    private static final class Log {
+        static final Logger LOGGER = LoggerUtil.getLogger(FileHistory.class.getName());
+    }
 
     /**
      * Creates a FileHistory with the specified file and maximum size.
@@ -122,7 +131,7 @@ public class FileHistory extends InMemoryHistory {
                 //AESH-205
             } catch (IOException e) {
                 if (logging)
-                    LOGGER.log(Level.WARNING, "Failed to read from history file, ", e);
+                    Log.LOGGER.log(Level.WARNING, "Failed to read from history file, ", e);
             }
         }
     }
@@ -164,7 +173,7 @@ public class FileHistory extends InMemoryHistory {
             writeFile();
         } catch (IOException e) {
             if (logging)
-                LOGGER.log(Level.WARNING, "Failed when trying to write history file", e);
+                Log.LOGGER.log(Level.WARNING, "Failed when trying to write history file", e);
         }
     }
 

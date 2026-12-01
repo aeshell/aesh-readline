@@ -46,7 +46,17 @@ import org.aesh.terminal.utils.LoggerUtil;
  */
 public class ActionDecoder {
 
-    private static final Logger LOGGER = LoggerUtil.getLogger(ActionDecoder.class.getName());
+    /**
+     * Lazy logger holder: creating the logger runs the JUL LoggerFinder
+     * ServiceLoader scan over the whole class path, so it must stay out
+     * of {@code <clinit>} — ActionDecoder loads on every interactive CLI
+     * startup and its only use is an already-failing peek path (#410
+     * follow-up).
+     */
+    private static final class Log {
+        static final Logger LOGGER = LoggerUtil.getLogger(ActionDecoder.class.getName());
+    }
+
     private static final int INITIAL_CAPACITY = 128;
 
     /** Default timeout (ms) for escape sequence disambiguation. */
@@ -265,7 +275,7 @@ public class ActionDecoder {
                         }
                         // Timeout or EOF — return the short binding
                     } catch (IOException e) {
-                        LOGGER.log(Level.FINE, "peek() failed during escape disambiguation", e);
+                        Log.LOGGER.log(Level.FINE, "peek() failed during escape disambiguation", e);
                     }
                 }
                 return result.action;

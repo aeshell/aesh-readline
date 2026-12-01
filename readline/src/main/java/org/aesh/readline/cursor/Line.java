@@ -38,7 +38,16 @@ import org.aesh.terminal.utils.ANSI;
  */
 public class Line {
 
-    private static final Logger LOG = Logger.getLogger(Line.class.getName());
+    /**
+     * Lazy logger holder: creating the logger runs the JUL LoggerFinder
+     * ServiceLoader scan over the whole class path, so it must stay out
+     * of {@code <clinit>} (#410 follow-up). The only use is an
+     * already-failing cursor action, so normal operation never
+     * initializes it.
+     */
+    private static final class Log {
+        static final Logger LOG = Logger.getLogger(Line.class.getName());
+    }
 
     /**
      * A CursorAction is an action that modifies the cursor.
@@ -227,7 +236,7 @@ public class Line {
                         a.apply();
                     } catch (Exception ex) {
                         // Something went wrong, don't go any further
-                        LOG.fine("Exception in Cursor transaction: "
+                        Log.LOG.fine("Exception in Cursor transaction: "
                                 + ex.getLocalizedMessage());
                         break;
                     }
