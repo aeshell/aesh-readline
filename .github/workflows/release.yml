@@ -54,10 +54,12 @@ jobs:
           if [ -n "${{ github.event.inputs.next_version }}" ]; then
             NEXT_VERSION="${{ github.event.inputs.next_version }}"
           else
-            MAJOR="${RELEASE_VERSION%%.*}"
-            MINOR="${RELEASE_VERSION#*.}"
-            NEXT_MINOR=$((MINOR + 1))
-            NEXT_VERSION="${MAJOR}.${NEXT_MINOR}-dev"
+            # Bump the last dot-separated segment so both 2-part (3.19)
+            # and 3-part (3.19.2) versions work.
+            PREFIX="${RELEASE_VERSION%.*}"
+            LAST="${RELEASE_VERSION##*.}"
+            NEXT_LAST=$((LAST + 1))
+            NEXT_VERSION="${PREFIX}.${NEXT_LAST}-dev"
           fi
 
           echo "Release version: $RELEASE_VERSION"
@@ -106,7 +108,7 @@ jobs:
 
       - name: Set next development version
         run: |
-          mvn versions:set -DnewVersion=${{ steps.versions.outputs.next_version }} -DgenerateBackupPoms=false
+          ./mvnw versions:set -DnewVersion=${{ steps.versions.outputs.next_version }} -DgenerateBackupPoms=false
           git commit -am "Next version ${{ steps.versions.outputs.next_version }}"
 
       - name: Push changes and tag
