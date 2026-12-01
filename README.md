@@ -553,7 +553,7 @@ In edit mode:
 
 ## Contributing
 
-We welcome contributions! Please see our [Contributing Guide](https://github.com/aeshell/aesh-readline/blob/main/CONTRIBUTING.md) for details on how to get started.
+We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) for details on how to get started.
 
 - Report issues: [GitHub Issues](https://github.com/aeshell/aesh-readline/issues)
 - Submit pull requests: [GitHub Pull Requests](https://github.com/aeshell/aesh-readline/pulls)
