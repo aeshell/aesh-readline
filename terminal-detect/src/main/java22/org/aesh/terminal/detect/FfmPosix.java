@@ -63,15 +63,13 @@ final class FfmPosix {
     /**
      * True only for OS/architecture pairs with implemented layouts.
      * <p>
-     * Local copy of the {@code OSUtils.isFfmPosixSupported} allowlist:
-     * this module is zero-dependency, so it cannot reference terminal-api.
-     * Keep the two in sync — Linux/macOS on x86_64/aarch64 only. Anything
-     * else (BSDs, Solaris, 32-bit) would take the Linux struct branch with
-     * the wrong termios layout and corrupt terminal flags.
+     * Delegates to the canonical {@link TerminalHeuristics#isFfmPosixSupported}
+     * allowlist shared with terminal-api's {@code OSUtils}: Linux/macOS on
+     * x86_64/aarch64 only. Anything else (BSDs, Solaris, 32-bit) would take
+     * the Linux struct branch with the wrong termios layout and corrupt
+     * terminal flags.
      */
-    static final boolean IS_SUPPORTED_ABI = (IS_LINUX || IS_MACOS)
-            && (OS_ARCH.equals("amd64") || OS_ARCH.equals("x86_64")
-                    || OS_ARCH.equals("aarch64") || OS_ARCH.equals("arm64"));
+    static final boolean IS_SUPPORTED_ABI = TerminalHeuristics.isFfmPosixSupported(OS_NAME, OS_ARCH);
 
     static final int O_RDWR = 0x0002;
     static final int O_RDONLY = 0x0000;

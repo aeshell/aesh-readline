@@ -387,11 +387,13 @@ public class TtyDetectPerFdTest {
         File testClasses = new File("target/test-classes");
         File ttyClasses = new File("target/classes");
         File apiClasses = new File("../terminal-api/target/classes");
+        File detectClasses = new File("../terminal-detect/target/classes");
         if (!testClasses.isDirectory()) {
             fail("target/test-classes missing; rebuild before running the matrix");
         }
         File ttyJar = newestJar(new File("target"), "terminal-tty-");
         File apiJar = newestJar(new File("../terminal-api/target"), "terminal-api-");
+        File detectJar = newestJar(new File("../terminal-detect/target"), "terminal-detect-");
         List<String> entries = new ArrayList<String>();
         boolean packaged;
         if (ttyJar != null && ttyJar.lastModified() >= newestClassMtime(ttyClasses)) {
@@ -408,6 +410,16 @@ public class TtyDetectPerFdTest {
             entries.add(apiClasses.getAbsolutePath());
         } else {
             fail("cannot resolve terminal-api (neither packaged jar nor classes dir)");
+        }
+        // terminal-detect is a transitive compile dependency (tty -> api ->
+        // detect); the child needs it whenever a loaded class touches it,
+        // e.g. OSUtils's class init delegates to TerminalHeuristics (#416).
+        if (detectJar != null && detectJar.lastModified() >= newestClassMtime(detectClasses)) {
+            entries.add(detectJar.getAbsolutePath());
+        } else if (detectClasses.isDirectory()) {
+            entries.add(detectClasses.getAbsolutePath());
+        } else {
+            fail("cannot resolve terminal-detect (neither packaged jar nor classes dir)");
         }
         if (packaged) {
             entries.add(testClasses.getAbsolutePath());

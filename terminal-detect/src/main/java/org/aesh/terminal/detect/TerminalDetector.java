@@ -64,225 +64,30 @@ final class TerminalDetector {
         this.env = retainIdeContext ? env : null;
         this.osName = retainIdeContext ? osName : null;
 
-        String term = env.get("TERM");
-        String termLower = term == null ? null : term.toLowerCase(Locale.ROOT);
-        String tmux = env.get("TMUX");
-        boolean inTmux = tmux != null && !tmux.isEmpty();
-        this.inMultiplexer = inTmux
-                || (termLower != null && (termLower.startsWith("screen") || termLower.startsWith("tmux")));
-
-        this.terminalName = detectTerminalName(env, termLower);
-        this.trueColor = detectTrueColor(env.get("COLORTERM"), termLower, terminalName);
-        this.colors256 = trueColor || detect256Colors(termLower, terminalName);
+        // Identity, multiplexer, color hints, and image protocol delegate to
+        // the canonical heuristics shared with terminal-api (#416): this
+        // constructor only wires them into the captured fields.
+        this.inMultiplexer = TerminalHeuristics.isInMultiplexer(env.get("TMUX"), env.get("TERM"));
+        this.terminalName = TerminalHeuristics.detectTerminalName(env);
+        this.trueColor = TerminalHeuristics.isTrueColorIndicated(env.get("COLORTERM"))
+                || TerminalHeuristics.termIndicatesTrueColor(env.get("TERM"))
+                || TerminalHeuristics.isKnownTrueColorTerminal(terminalName);
+        this.colors256 = trueColor
+                || TerminalHeuristics.termIndicates256Colors(env.get("TERM"))
+                || TerminalHeuristics.isKnown256ColorTerminal(terminalName);
         // Every recognized terminal supports at least basic 8-color
         // output; unknown ones fail safe to false.
         this.supportsColor = colors256 || !"unknown".equals(terminalName);
-        this.imageProtocol = detectImageProtocol(env, inMultiplexer, terminalName, termLower);
+        this.imageProtocol = TerminalHeuristics.detectImageProtocol(terminalName, inMultiplexer,
+                env.get("TERM"),
+                env.get("GHOSTTY_RESOURCES_DIR") != null,
+                env.get("KITTY_WINDOW_ID") != null,
+                env.get("ITERM_SESSION_ID") != null || env.get("WEZTERM_PANE") != null);
         this.theme = detectTheme(env.get("COLORFGBG"), env.get("APPLE_INTERFACE_STYLE"));
-    }
-
-    // ==================== Terminal Name Detection ====================
-
-    private static String sessionMarker(String value) {
-        return value == null || value.trim().isEmpty() ? null : value;
-    }
-
-    private static String detectTerminalName(Map<String, String> env, String termLower) {
-        if (isJetBrains(env.get("TERMINAL_EMULATOR")))
-            return "jetbrains";
-        // IDE terminals can inherit session markers from their launcher.
-        String termProgram = env.get("TERM_PROGRAM");
-        String termProgramLower = termProgram == null ? null : termProgram.toLowerCase(Locale.ROOT);
-        if (termProgramLower != null && termProgramLower.contains("vscode"))
-            return "vscode";
-        if (env.get("KITTY_WINDOW_ID") != null)
-            return "kitty";
-        if (env.get("GHOSTTY_RESOURCES_DIR") != null)
-            return "ghostty";
-        if (env.get("WEZTERM_PANE") != null)
-            return "wezterm";
-        if (env.get("ITERM_SESSION_ID") != null)
-            return "iterm2";
-        if (sessionMarker(env.get("WT_SESSION")) != null || sessionMarker(env.get("WT_PROFILE_ID")) != null)
-            return "windows-terminal";
-        if (env.get("ALACRITTY_SOCKET") != null)
-            return "alacritty";
-
-        if (termProgramLower != null) {
-            if (termProgramLower.contains("iterm"))
-                return "iterm2";
-            if (termProgramLower.contains("apple_terminal") || termProgramLower.contains("terminal.app"))
-                return "apple-terminal";
-            if (termProgramLower.contains("hyper"))
-                return "hyper";
-            if (termProgramLower.contains("tabby") || termProgramLower.contains("terminus"))
-                return "tabby";
-            if (termProgramLower.contains("mintty"))
-                return "mintty";
-        }
-
-        if (termLower != null) {
-            // Multiplexers only when no outer-terminal signal matched
-            // above: their TERM prefix is the honest identity, since live
-            // queries cannot see past them by design.
-            if (termLower.startsWith("tmux"))
-                return "tmux";
-            if (termLower.startsWith("screen"))
-                return "screen";
-            if (termLower.contains("kitty"))
-                return "kitty";
-            if (termLower.contains("ghostty"))
-                return "ghostty";
-            if (termLower.contains("foot"))
-                return "foot";
-            if (termLower.contains("contour"))
-                return "contour";
-            if (termLower.contains("konsole"))
-                return "konsole";
-            if (termLower.startsWith("xterm"))
-                return "xterm";
-            if (termLower.equals("linux"))
-                return "linux-console";
-        }
-
-        return "unknown";
-    }
-
-    private static boolean isJetBrains(String terminalEmulator) {
-        return terminalEmulator != null &&
-                (terminalEmulator.contains("JetBrains") || terminalEmulator.contains("JediTerm"));
     }
 
     boolean isInMultiplexer() {
         return inMultiplexer;
-    }
-
-    // ==================== Color Depth Detection ====================
-
-    private static boolean detectTrueColor(String colorterm, String termLower, String terminalName) {
-        if (colorterm != null) {
-            String lower = colorterm.toLowerCase(Locale.ROOT);
-            if ("truecolor".equals(lower) || "24bit".equals(lower))
-                return true;
-        }
-        if (termLower != null) {
-            if (termLower.contains("truecolor") || termLower.contains("24bit") || termLower.contains("direct"))
-                return true;
-        }
-        return isKnownTrueColorTerminal(terminalName);
-    }
-
-    private static boolean detect256Colors(String termLower, String terminalName) {
-        if (termLower != null) {
-            if (termLower.contains("256color") || termLower.contains("256-color"))
-                return true;
-        }
-        return isKnown256ColorTerminal(terminalName);
-    }
-
-    private static boolean isKnownTrueColorTerminal(String terminalName) {
-        switch (terminalName) {
-            case "kitty":
-            case "ghostty":
-            case "wezterm":
-            case "iterm2":
-            case "alacritty":
-            case "vscode":
-            case "windows-terminal":
-            case "foot":
-            case "contour":
-            case "konsole":
-            case "hyper":
-            case "tabby":
-            case "mintty":
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    private static boolean isKnown256ColorTerminal(String terminalName) {
-        switch (terminalName) {
-            case "xterm":
-            case "apple-terminal":
-            case "jetbrains":
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    // ==================== Image Protocol Detection ====================
-
-    private static ImageProtocol detectImageProtocol(Map<String, String> env, boolean inMux,
-            String terminalName, String termLower) {
-        if (env.get("GHOSTTY_RESOURCES_DIR") != null) {
-            return inMux ? ImageProtocol.SIXEL : ImageProtocol.KITTY;
-        }
-        if (env.get("KITTY_WINDOW_ID") != null) {
-            return inMux ? ImageProtocol.NONE : ImageProtocol.KITTY;
-        }
-        if (env.get("ITERM_SESSION_ID") != null || env.get("WEZTERM_PANE") != null) {
-            return ImageProtocol.ITERM2;
-        }
-
-        ImageProtocol fromName = imageProtocolForTerminal(terminalName);
-        if (fromName != ImageProtocol.NONE) {
-            if (inMux && fromName == ImageProtocol.KITTY) {
-                return multiplexerFallback(terminalName);
-            }
-            return fromName;
-        }
-
-        if (termLower != null) {
-            return imageProtocolFromTermType(termLower);
-        }
-
-        return ImageProtocol.NONE;
-    }
-
-    private static ImageProtocol imageProtocolForTerminal(String name) {
-        switch (name) {
-            case "kitty":
-            case "ghostty":
-            case "konsole":
-                return ImageProtocol.KITTY;
-            case "iterm2":
-            case "wezterm":
-            case "mintty":
-            case "vscode":
-            case "tabby":
-            case "hyper":
-                return ImageProtocol.ITERM2;
-            case "foot":
-            case "contour":
-            case "windows-terminal":
-                return ImageProtocol.SIXEL;
-            default:
-                return ImageProtocol.NONE;
-        }
-    }
-
-    private static ImageProtocol multiplexerFallback(String name) {
-        switch (name) {
-            case "ghostty":
-            case "konsole":
-                return ImageProtocol.SIXEL;
-            default:
-                return ImageProtocol.NONE;
-        }
-    }
-
-    private static ImageProtocol imageProtocolFromTermType(String lower) {
-        if (lower.contains("kitty") || lower.contains("ghostty") || lower.contains("konsole"))
-            return ImageProtocol.KITTY;
-        if (lower.contains("iterm") || lower.contains("wezterm") || lower.contains("mintty") ||
-                lower.contains("vscode") || lower.contains("tabby") || lower.contains("hyper"))
-            return ImageProtocol.ITERM2;
-        if (lower.contains("mlterm") || lower.contains("foot") || lower.contains("contour") ||
-                lower.contains("yaft") || lower.contains("ctx") || lower.contains("darktile"))
-            return ImageProtocol.SIXEL;
-        return ImageProtocol.NONE;
     }
 
     // ==================== Theme Detection ====================

@@ -81,7 +81,8 @@ public class EnvironmentOnlyDetectionTest {
 
     private static final class DiscoveryGuard extends URLClassLoader {
         private final Set<String> allowed = new HashSet<>(Arrays.asList(
-                PACKAGE + "TerminalCapabilities", PACKAGE + "TerminalDetector", PACKAGE + "TerminalTheme",
+                PACKAGE + "TerminalCapabilities", PACKAGE + "TerminalDetector",
+                PACKAGE + "TerminalHeuristics", PACKAGE + "TerminalTheme",
                 PACKAGE + "ImageProtocol", PACKAGE + "ModeSupport",
                 PACKAGE + "TerminalSubscription", PACKAGE + "TerminalSnapshot",
                 ReadOnlyProbe.class.getName()));

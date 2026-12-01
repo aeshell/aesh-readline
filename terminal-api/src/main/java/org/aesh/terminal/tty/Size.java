@@ -48,6 +48,22 @@ public class Size {
     }
 
     /**
+     * Adapt a point-in-time query result into this type.
+     * <p>
+     * {@code TerminalSize} (terminal-detect) rejects non-positive dimensions
+     * so queries decline instead of fabricating sizes, while this type
+     * applies its documented fallback defaults — the two contracts stay
+     * distinct, this factory bridges them.
+     *
+     * @param size the measured size, never null
+     * @return a Size with the measured dimensions
+     * @since 3.19.2
+     */
+    public static Size from(org.aesh.terminal.detect.TerminalSize size) {
+        return new Size(size.width(), size.height());
+    }
+
+    /**
      * Get the terminal width in columns.
      *
      * @return the width

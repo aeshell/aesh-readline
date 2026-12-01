@@ -22,6 +22,8 @@ package org.aesh.terminal.utils;
 import java.io.File;
 import java.util.Locale;
 
+import org.aesh.terminal.detect.TerminalHeuristics;
+
 /**
  * Operating system detection and command utilities.
  */
@@ -74,32 +76,22 @@ public final class OSUtils {
      * with the wrong layout, so it must decline to the portable
      * subprocess fallback instead.
      */
-    public static final boolean IS_FFM_POSIX_SUPPORTED = isFfmPosixSupported(
+    public static final boolean IS_FFM_POSIX_SUPPORTED = TerminalHeuristics.isFfmPosixSupported(
             OS_NAME, System.getProperty("os.arch", ""));
 
     /**
      * Whether the FFM-based POSIX backends support the given platform.
      * <p>
-     * Pure function of its arguments so eligibility is testable without
-     * depending on the host (same injectable-discriminator shape as the
-     * theme detector's {@code osName} parameter).
+     * Delegates to the canonical {@link org.aesh.terminal.detect.TerminalHeuristics#isFfmPosixSupported}
+     * allowlist shared with terminal-detect's FFM overlay, so the two
+     * cannot drift apart again.
      *
      * @param osName the {@code os.name} value, any case
      * @param osArch the {@code os.arch} value, any case
      * @return true only for Linux/macOS on x86_64/aarch64
      */
     public static boolean isFfmPosixSupported(String osName, String osArch) {
-        String os = osName.toLowerCase(Locale.ROOT);
-        boolean supportedOs = os.contains("linux") || os.startsWith("mac") || os.contains("darwin");
-        if (!supportedOs) {
-            return false;
-        }
-        String arch = osArch.toLowerCase(Locale.ROOT);
-        // Layouts are documented for 64-bit x86/ARM only, and the poll()
-        // descriptor maps nfds_t as 8 bytes on Linux but 4 on 32-bit
-        // kernels — unknown or 32-bit arches decline to stty.
-        return arch.equals("amd64") || arch.equals("x86_64")
-                || arch.equals("aarch64") || arch.equals("arm64");
+        return TerminalHeuristics.isFfmPosixSupported(osName, osArch);
     }
 
     /**

@@ -25,7 +25,7 @@ import org.aesh.terminal.utils.OSUtils;
  * Recipes (from the module directory, after {@code mvn test-compile}):
  *
  * <pre>
- *   java -cp target/classes\;target/test-classes\;../terminal-api/target/classes \
+ *   java -cp target/classes\;target/test-classes\;../terminal-api/target/classes\;../terminal-detect/target/classes \
  *       org.aesh.terminal.tty.CygwinLiveCheck
  *   echo hi | java -cp ... org.aesh.terminal.tty.CygwinLiveCheck
  * </pre>

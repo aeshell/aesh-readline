@@ -1,10 +1,4 @@
 /*
- * JBoss, Home of Professional Open Source
- * Copyright 2014 Red Hat Inc. and/or its affiliates and other contributors
- * as indicated by the @authors tag. All rights reserved.
- * See the copyright.txt in the distribution for a
- * full listing of individual contributors.
- *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -19,9 +13,12 @@
  */
 package org.aesh.terminal.image;
 
+import java.util.Locale;
+
 import org.aesh.terminal.Device;
 import org.aesh.terminal.DeviceAttributes;
 import org.aesh.terminal.detect.ImageProtocol;
+import org.aesh.terminal.detect.TerminalHeuristics;
 import org.aesh.terminal.utils.TerminalEnvironment;
 
 /**
@@ -35,7 +32,10 @@ import org.aesh.terminal.utils.TerminalEnvironment;
  * <p>
  * For best results, use {@link #detect(DeviceAttributes, String)} which combines both methods.
  * <p>
- * This class uses {@link TerminalEnvironment} for centralized environment detection.
+ * All heuristic rules (marker priority, per-terminal protocols, multiplexer
+ * fallback, and TERM-string matching) delegate to the canonical
+ * {@link TerminalHeuristics} shared with terminal-detect, so the two
+ * modules cannot drift apart.
  */
 public final class ImageProtocolDetector {
 
@@ -118,12 +118,9 @@ public final class ImageProtocolDetector {
      * @return the detected protocol, or NONE
      */
     public static ImageProtocol detectFromEnvironment(TerminalEnvironment env) {
-        Device.TerminalType terminalType = env.getTerminalType();
-        ImageProtocol protocol = getProtocolForTerminalType(terminalType);
-        if (env.isInMultiplexer() && protocol == ImageProtocol.KITTY) {
-            return multiplexerFallback(terminalType);
-        }
-        return protocol;
+        return TerminalHeuristics.detectImageProtocol(canonicalName(env.getTerminalType()),
+                env.isInMultiplexer(), env.getTerm(),
+                env.isGhostty(), env.isKitty(), env.isITerm2() || env.isWezTerm());
     }
 
     /**
@@ -136,45 +133,12 @@ public final class ImageProtocolDetector {
         if (terminalType == null) {
             return ImageProtocol.NONE;
         }
-
-        switch (terminalType) {
-            // Kitty graphics protocol
-            case KITTY:
-            case GHOSTTY:
-            case KONSOLE:
-                return ImageProtocol.KITTY;
-
-            // iTerm2 inline images protocol
-            case ITERM2:
-            case WEZTERM:
-            case MINTTY:
-            case VSCODE:
-            case TABBY:
-            case HYPER:
-                return ImageProtocol.ITERM2;
-
-            // Sixel graphics
-            case FOOT:
-            case CONTOUR:
-            case WINDOWS_TERMINAL:
-                return ImageProtocol.SIXEL;
-
-            // These terminals may support images but detection is unreliable
-            case XTERM:
-            case GNOME_TERMINAL:
-                // xterm can support Sixel but it depends on compile options
-                // GNOME Terminal doesn't support images
-                return ImageProtocol.NONE;
-
-            default:
-                return ImageProtocol.NONE;
-        }
+        return TerminalHeuristics.imageProtocolForTerminalName(canonicalName(terminalType));
     }
 
     /**
      * Check environment variables to detect image protocol support.
      * <p>
-     * This method uses {@link TerminalEnvironment} for centralized detection.
      * When running inside a terminal multiplexer (tmux/screen), the Kitty
      * graphics protocol (APC-based) cannot pass through. In that case,
      * terminals that also support Sixel (DCS-based, which multiplexers
@@ -183,48 +147,7 @@ public final class ImageProtocolDetector {
      * @return the detected protocol based on environment, or NONE
      */
     public static ImageProtocol checkEnvironment() {
-        TerminalEnvironment env = TerminalEnvironment.getInstance();
-        boolean inMultiplexer = env.isInMultiplexer();
-
-        if (env.isGhostty()) {
-            // Ghostty supports both Kitty and Sixel
-            return inMultiplexer ? ImageProtocol.SIXEL : ImageProtocol.KITTY;
-        }
-
-        if (env.isKitty()) {
-            // Kitty terminal does not support Sixel
-            return inMultiplexer ? ImageProtocol.NONE : ImageProtocol.KITTY;
-        }
-
-        if (env.isITerm2() || env.isWezTerm()) {
-            return ImageProtocol.ITERM2;
-        }
-
-        Device.TerminalType terminalType = env.getTerminalType();
-        if (terminalType != Device.TerminalType.UNKNOWN) {
-            ImageProtocol protocol = getProtocolForTerminalType(terminalType);
-            if (inMultiplexer && protocol == ImageProtocol.KITTY) {
-                return multiplexerFallback(terminalType);
-            }
-            return protocol;
-        }
-
-        return ImageProtocol.NONE;
-    }
-
-    /**
-     * Determine the best image protocol for a terminal behind a multiplexer.
-     * Kitty graphics (APC) cannot pass through tmux/screen, so terminals
-     * that support both Kitty and Sixel fall back to Sixel (DCS-based).
-     */
-    private static ImageProtocol multiplexerFallback(Device.TerminalType terminalType) {
-        switch (terminalType) {
-            case GHOSTTY:
-            case KONSOLE:
-                return ImageProtocol.SIXEL;
-            default:
-                return ImageProtocol.NONE;
-        }
+        return detectFromEnvironment(TerminalEnvironment.getInstance());
     }
 
     /**
@@ -236,31 +159,18 @@ public final class ImageProtocolDetector {
      * @return the detected protocol, or NONE
      */
     public static ImageProtocol getProtocolForTermType(String termType) {
-        if (termType == null) {
-            return ImageProtocol.NONE;
-        }
-        String typeLower = termType.toLowerCase(java.util.Locale.ROOT);
+        return TerminalHeuristics.imageProtocolFromTermType(termType);
+    }
 
-        if (typeLower.contains("kitty") || typeLower.contains("ghostty") ||
-                typeLower.contains("konsole")) {
-            return ImageProtocol.KITTY;
-        }
-
-        if (typeLower.contains("iterm") ||
-                typeLower.contains("wezterm") ||
-                typeLower.contains("mintty") ||
-                typeLower.contains("vscode") ||
-                typeLower.contains("tabby") ||
-                typeLower.contains("hyper")) {
-            return ImageProtocol.ITERM2;
-        }
-
-        if (typeLower.contains("mlterm") || typeLower.contains("foot") ||
-                typeLower.contains("contour") || typeLower.contains("yaft") ||
-                typeLower.contains("ctx") || typeLower.contains("darktile")) {
-            return ImageProtocol.SIXEL;
-        }
-
-        return ImageProtocol.NONE;
+    /**
+     * The canonical heuristics name for a terminal type: the enum constant
+     * name in lowercase with underscores as dashes, which the shared
+     * name-keyed rules understand.
+     *
+     * @param terminalType the terminal type, never null
+     * @return the canonical terminal name
+     */
+    private static String canonicalName(Device.TerminalType terminalType) {
+        return terminalType.name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 }

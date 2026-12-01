@@ -120,6 +120,58 @@ public class TerminalDetectorTest {
     }
 
     @Test
+    public void testConEmuMarkers() {
+        assertEquals("conemu", detector("ConEmuPID", "1234").terminalName);
+        assertEquals("conemu", detector("ConEmuANSI", "On").terminalName);
+    }
+
+    @Test
+    public void testTermProgramRecognizersSharedWithTerminalApi() {
+        assertEquals("wezterm", detector("TERM_PROGRAM", "WezTerm").terminalName);
+        assertEquals("alacritty", detector("TERM_PROGRAM", "Alacritty").terminalName);
+        assertEquals("kitty", detector("TERM_PROGRAM", "kitty").terminalName);
+        assertEquals("ghostty", detector("TERM_PROGRAM", "ghostty").terminalName);
+        assertEquals("tmux", detector("TERM_PROGRAM", "tmux").terminalName);
+        assertEquals("screen", detector("TERM_PROGRAM", "screen").terminalName);
+    }
+
+    @Test
+    public void testTermRecognizersSharedWithTerminalApi() {
+        assertEquals("alacritty", detector("TERM", "alacritty").terminalName);
+        assertEquals("wezterm", detector("TERM", "wezterm-256color").terminalName);
+        assertEquals("rio", detector("TERM", "rio").terminalName);
+        assertEquals("gnome-terminal", detector("TERM", "vte-256color").terminalName);
+        assertEquals("gnome-terminal", detector("TERM", "gnome-256color").terminalName);
+        assertEquals("rxvt", detector("TERM", "rxvt-unicode").terminalName);
+    }
+
+    @Test
+    public void testMultiplexerCheckDelegates() {
+        // Direct pin at the predicate's home; terminal-api's wrapper test
+        // (TerminalFeaturesKeyboardTest.testIsInMultiplexerMarkers) covers
+        // the delegation from that side.
+        assertTrue(TerminalHeuristics.isInMultiplexer("/tmp/tmux-0", "xterm-256color"));
+        assertTrue(TerminalHeuristics.isInMultiplexer(null, "screen-256color"));
+        assertTrue(TerminalHeuristics.isInMultiplexer(null, "tmux-256color"));
+        assertTrue("a non-empty TMUX decides regardless of TERM",
+                TerminalHeuristics.isInMultiplexer("/tmp/tmux-0", null));
+        assertFalse(TerminalHeuristics.isInMultiplexer("", "xterm-256color"));
+        assertFalse(TerminalHeuristics.isInMultiplexer(null, null));
+    }
+
+    @Test
+    public void testFfmPosixAbiAllowlist() {
+        assertTrue(TerminalHeuristics.isFfmPosixSupported("Linux", "amd64"));
+        assertTrue(TerminalHeuristics.isFfmPosixSupported("Mac OS X", "aarch64"));
+        assertTrue(TerminalHeuristics.isFfmPosixSupported("Darwin", "x86_64"));
+        assertFalse(TerminalHeuristics.isFfmPosixSupported("FreeBSD", "amd64"));
+        assertFalse(TerminalHeuristics.isFfmPosixSupported("SunOS", "sparc"));
+        assertFalse(TerminalHeuristics.isFfmPosixSupported("Linux", "i386"));
+        assertFalse(TerminalHeuristics.isFfmPosixSupported("Linux", "ppc64le"));
+        assertFalse(TerminalHeuristics.isFfmPosixSupported("Windows 11", "amd64"));
+    }
+
+    @Test
     public void testConfiguredWindowsTerminalDoesNotDetermineCurrentHost() {
         final List<String> commands = new ArrayList<>();
         ProcessRunner.setInstalled(new ProcessRunner.RunnerTransport() {

@@ -28,7 +28,7 @@ import org.aesh.terminal.tty.TerminalConnection;
  * Recipes (from the module directory, after {@code mvn test-compile}):
  *
  * <pre>
- *   java -cp target/classes;target/test-classes;../terminal-api/target/classes \
+ *   java -cp target/classes;target/test-classes;../terminal-api/target/classes;../terminal-detect/target/classes \
  *       org.aesh.terminal.tty.impl.Win32RedirectLiveCheck redirected > out.txt
  *   java -cp ... Win32RedirectLiveCheck redirected | findstr MARKER
  *   java -cp ... Win32RedirectLiveCheck console

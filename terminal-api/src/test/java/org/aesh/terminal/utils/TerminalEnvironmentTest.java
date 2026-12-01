@@ -609,4 +609,41 @@ public class TerminalEnvironmentTest {
         assertEquals("truecolor", env.getColorterm());
         assertEquals("15;0", env.getColorFgBg());
     }
+
+    // ---- Shared-heuristics mapping (#416) ----
+
+    @Test
+    public void testEveryCanonicalNameMapsToATerminalType() {
+        // Identity detection delegates to the shared TerminalHeuristics,
+        // which returns canonical names; the name-form lookup here must
+        // cover every name it can return or an environment would silently
+        // degrade to UNKNOWN.
+        String[] canonicalNames = {
+                "jetbrains", "vscode", "kitty", "ghostty", "wezterm", "iterm2",
+                "windows-terminal", "conemu", "alacritty", "apple-terminal",
+                "hyper", "tabby", "mintty", "tmux", "screen", "foot", "contour",
+                "rio", "konsole", "gnome-terminal", "rxvt", "xterm", "linux-console",
+        };
+        for (String name : canonicalNames) {
+            assertEquals("canonical name must map to a type: " + name,
+                    name.toUpperCase(java.util.Locale.ROOT).replace('-', '_'),
+                    TerminalEnvironment.detectTerminalType(name).name());
+        }
+        assertEquals(Device.TerminalType.UNKNOWN,
+                TerminalEnvironment.detectTerminalType("unknown"));
+    }
+
+    @Test
+    public void testIdentifierStyleTermStillResolves() {
+        // Exact identifiers have no heuristic rule; the exact-name lookup
+        // must keep resolving them after the shared-chain delegation.
+        assertEquals(Device.TerminalType.ITERM2,
+                TerminalEnvironment.detectTerminalType("iTerm.app"));
+        assertEquals(Device.TerminalType.WINDOWS_TERMINAL,
+                TerminalEnvironment.detectTerminalType("Windows Terminal"));
+        assertEquals(Device.TerminalType.APPLE_TERMINAL,
+                TerminalEnvironment.detectTerminalType("Apple_Terminal"));
+        assertEquals(Device.TerminalType.JETBRAINS,
+                TerminalEnvironment.detectTerminalType("JetBrains-JediTerm"));
+    }
 }

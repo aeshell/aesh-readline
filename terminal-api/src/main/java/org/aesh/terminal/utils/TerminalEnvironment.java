@@ -26,6 +26,7 @@ import java.util.Map;
 
 import org.aesh.terminal.Device;
 import org.aesh.terminal.detect.TerminalCapabilities;
+import org.aesh.terminal.detect.TerminalHeuristics;
 
 /**
  * Centralized utility for detecting terminal environment.
@@ -62,6 +63,7 @@ public final class TerminalEnvironment {
     private final String termProgram;
     private final String terminalEmulator;
     private final String colorterm;
+    private final String tmux;
 
     // Terminal-specific environment variables
     private final String kittyWindowId;
@@ -121,17 +123,20 @@ public final class TerminalEnvironment {
         this.conEmuPid = env.get("ConEmuPID");
         this.conEmuAnsi = env.get("ConEmuANSI");
         this.alacrittySocket = env.get("ALACRITTY_SOCKET");
-        String tmux = env.get("TMUX");
+        this.tmux = env.get("TMUX");
         this.tmuxPassthrough = env.get("TMUX_PASSTHROUGH");
 
         this.colorFgBg = env.get("COLORFGBG");
         this.appleInterfaceStyle = env.get("APPLE_INTERFACE_STYLE");
 
-        // Compute derived values
+        // Compute derived values. Identity, multiplexer, and color hints
+        // delegate to the canonical heuristics shared with terminal-detect
+        // (#416); this class keeps the TerminalType mapping and the
+        // terminal-api predicates built on top of it.
         this.inTmux = tmux != null && !tmux.isEmpty();
         this.inScreen = term != null && term.toLowerCase(Locale.ROOT).startsWith("screen");
         this.tmuxPassthroughEnabled = computeTmuxPassthrough();
-        this.terminalType = computeTerminalType();
+        this.terminalType = computeTerminalType(env);
         this.defaultColorDepth = startupDepth != null ? startupDepth : computeColorDepth();
     }
 
@@ -321,11 +326,13 @@ public final class TerminalEnvironment {
 
     /**
      * Check if running inside a terminal multiplexer (tmux or screen).
+     * <p>
+     * Delegates to the canonical heuristics shared with terminal-detect.
      *
      * @return true if in tmux or screen
      */
     public boolean isInMultiplexer() {
-        return inTmux || inScreen || isTermTypeMultiplexer();
+        return TerminalHeuristics.isInMultiplexer(tmux, term);
     }
 
     /**
@@ -339,15 +346,13 @@ public final class TerminalEnvironment {
 
     /**
      * Check if true color is explicitly indicated by COLORTERM.
+     * <p>
+     * Delegates to the canonical heuristics shared with terminal-detect.
      *
      * @return true if COLORTERM is "truecolor" or "24bit"
      */
     public boolean isTrueColorIndicated() {
-        if (colorterm == null) {
-            return false;
-        }
-        String lower = colorterm.toLowerCase(Locale.ROOT);
-        return "truecolor".equals(lower) || "24bit".equals(lower);
+        return TerminalHeuristics.isTrueColorIndicated(colorterm);
     }
 
     /**
@@ -475,14 +480,6 @@ public final class TerminalEnvironment {
         return value == null || value.trim().isEmpty() ? null : value;
     }
 
-    private boolean isTermTypeMultiplexer() {
-        if (term == null) {
-            return false;
-        }
-        String lower = term.toLowerCase(Locale.ROOT);
-        return lower.startsWith("tmux") || lower.startsWith("screen");
-    }
-
     private boolean computeTmuxPassthrough() {
         if (!inTmux) {
             return false;
@@ -495,78 +492,23 @@ public final class TerminalEnvironment {
                 "on".equalsIgnoreCase(tmuxPassthrough);
     }
 
-    private Device.TerminalType computeTerminalType() {
-        // Priority 1: JetBrains IDEs
-        if (isJetBrains()) {
-            return Device.TerminalType.JETBRAINS;
+    /**
+     * Compute the terminal type from the captured environment by mapping
+     * the canonical heuristics name onto {@link Device.TerminalType}.
+     * <p>
+     * Identity detection itself lives in the shared
+     * {@link TerminalHeuristics} (#416); this side owns only the enum
+     * mapping. Identifier-style TERM values with no heuristic rule
+     * ("iTerm.app", "Windows Terminal", ...) fall back to the exact
+     * name lookup so explicitly typed identifiers keep resolving.
+     */
+    private Device.TerminalType computeTerminalType(Map<String, String> env) {
+        String canonicalName = TerminalHeuristics.detectTerminalName(env);
+        Device.TerminalType type = TerminalTypeLookup.BY_NAME.get(canonicalName);
+        if (type == null && term != null) {
+            type = TerminalTypeLookup.BY_NAME.get(term.toLowerCase(Locale.ROOT));
         }
-        if (termProgram != null && termProgram.toLowerCase(Locale.ROOT).contains("vscode")) {
-            return Device.TerminalType.VSCODE;
-        }
-
-        // Priority 2: Terminal-specific environment variables
-        if (isKitty()) {
-            return Device.TerminalType.KITTY;
-        }
-        if (isGhostty()) {
-            return Device.TerminalType.GHOSTTY;
-        }
-        if (isWezTerm()) {
-            return Device.TerminalType.WEZTERM;
-        }
-        if (isITerm2()) {
-            return Device.TerminalType.ITERM2;
-        }
-        if (wtSession != null || wtProfileId != null) {
-            return Device.TerminalType.WINDOWS_TERMINAL;
-        }
-        if (isConEmu()) {
-            return Device.TerminalType.CONEMU;
-        }
-        if (isAlacritty()) {
-            return Device.TerminalType.ALACRITTY;
-        }
-
-        // Priority 3: TERM_PROGRAM
-        if (termProgram != null) {
-            String lower = termProgram.toLowerCase(Locale.ROOT);
-            if (lower.contains("iterm")) {
-                return Device.TerminalType.ITERM2;
-            }
-            if (lower.contains("apple_terminal") || lower.contains("terminal.app")) {
-                return Device.TerminalType.APPLE_TERMINAL;
-            }
-            if (lower.contains("wezterm")) {
-                return Device.TerminalType.WEZTERM;
-            }
-            if (lower.contains("alacritty")) {
-                return Device.TerminalType.ALACRITTY;
-            }
-            if (lower.contains("kitty")) {
-                return Device.TerminalType.KITTY;
-            }
-            if (lower.contains("ghostty")) {
-                return Device.TerminalType.GHOSTTY;
-            }
-            if (lower.contains("hyper")) {
-                return Device.TerminalType.HYPER;
-            }
-            if (lower.contains("tabby") || lower.contains("terminus")) {
-                return Device.TerminalType.TABBY;
-            }
-            if (lower.contains("mintty")) {
-                return Device.TerminalType.MINTTY;
-            }
-            if (lower.equals("tmux")) {
-                return Device.TerminalType.TMUX;
-            }
-            if (lower.equals("screen")) {
-                return Device.TerminalType.SCREEN;
-            }
-        }
-
-        // Priority 4: the TERM type, shared with explicitly typed devices.
-        return detectTerminalType(term);
+        return type != null ? type : Device.TerminalType.UNKNOWN;
     }
 
     private static Map<String, Device.TerminalType> terminalTypes() {
@@ -580,7 +522,8 @@ public final class TerminalEnvironment {
 
     /**
      * Identify a terminal from its own type string without consulting the
-     * process environment. Accepts known identifiers and TERM variants.
+     * process environment. Exact identifiers resolve first; everything
+     * else goes through the shared heuristics chain.
      *
      * @param termType the device or TERM type, or null
      * @return the identified type, or UNKNOWN
@@ -594,61 +537,31 @@ public final class TerminalEnvironment {
         if (known != null) {
             return known;
         }
-        // Multiplexers precede embedded emulator names such as screen.xterm.
-        if (lower.startsWith("tmux")) {
-            return Device.TerminalType.TMUX;
-        }
-        if (lower.startsWith("screen")) {
-            return Device.TerminalType.SCREEN;
-        }
-        if (lower.contains("kitty")) {
-            return Device.TerminalType.KITTY;
-        }
-        if (lower.contains("ghostty")) {
-            return Device.TerminalType.GHOSTTY;
-        }
-        if (lower.contains("alacritty")) {
-            return Device.TerminalType.ALACRITTY;
-        }
-        if (lower.contains("wezterm")) {
-            return Device.TerminalType.WEZTERM;
-        }
-        if (lower.contains("foot")) {
-            return Device.TerminalType.FOOT;
-        }
-        if (lower.contains("contour")) {
-            return Device.TerminalType.CONTOUR;
-        }
-        if (lower.contains("rio")) {
-            return Device.TerminalType.RIO;
-        }
-        if (lower.contains("konsole")) {
-            return Device.TerminalType.KONSOLE;
-        }
-        if (lower.contains("vte") || lower.contains("gnome")) {
-            return Device.TerminalType.GNOME_TERMINAL;
-        }
-        if (lower.contains("rxvt")) {
-            return Device.TerminalType.RXVT;
-        }
-        if (lower.contains("xterm")) {
-            return Device.TerminalType.XTERM;
-        }
-        return Device.TerminalType.UNKNOWN;
+        return terminalTypeForName(TerminalHeuristics.terminalNameFromTermType(lower));
+    }
+
+    /**
+     * Map a canonical heuristics terminal name onto its type. The name-form
+     * keys in {@link TerminalTypeLookup} cover every name the shared
+     * heuristics can return.
+     *
+     * @param canonicalName the canonical terminal name
+     * @return the matching type, or UNKNOWN
+     */
+    private static Device.TerminalType terminalTypeForName(String canonicalName) {
+        Device.TerminalType type = TerminalTypeLookup.BY_NAME.get(canonicalName);
+        return type != null ? type : Device.TerminalType.UNKNOWN;
     }
 
     private ColorDepth computeColorDepth() {
         if (isTrueColorIndicated() || terminalType.supportsTrueColor()) {
             return ColorDepth.TRUE_COLOR;
         }
-        if (term != null) {
-            String lower = term.toLowerCase(Locale.ROOT);
-            if (lower.contains("truecolor") || lower.contains("24bit") || lower.contains("direct")) {
-                return ColorDepth.TRUE_COLOR;
-            }
-            if (lower.contains("256color") || lower.contains("256-color")) {
-                return ColorDepth.COLORS_256;
-            }
+        if (TerminalHeuristics.termIndicatesTrueColor(term)) {
+            return ColorDepth.TRUE_COLOR;
+        }
+        if (TerminalHeuristics.termIndicates256Colors(term)) {
+            return ColorDepth.COLORS_256;
         }
         return terminalType == Device.TerminalType.UNKNOWN
                 ? ColorDepth.COLORS_8

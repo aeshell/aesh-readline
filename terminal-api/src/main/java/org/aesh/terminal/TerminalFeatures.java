@@ -31,6 +31,7 @@ import org.aesh.terminal.detect.ImageProtocol;
 import org.aesh.terminal.detect.ModeSupport;
 import org.aesh.terminal.detect.TerminalCapabilities;
 import org.aesh.terminal.detect.TerminalDetection;
+import org.aesh.terminal.detect.TerminalHeuristics;
 import org.aesh.terminal.detect.TerminalReplyFramer;
 import org.aesh.terminal.detect.TerminalReplyFramer.Kind;
 import org.aesh.terminal.detect.TerminalReplyFramer.Span;
@@ -1546,24 +1547,16 @@ public class TerminalFeatures {
     }
 
     /**
-     * Multiplexer check mirroring detection: pushing through
-     * tmux/screen reaches the multiplexer, not the terminal.
-     * Terminal-detect owns the canonical check (private there),
-     * so this side carries the same three markers.
-     * Package-visible for direct unit tests.
+     * Multiplexer check delegating to the canonical detection heuristics
+     * shared with terminal-detect: pushing through tmux/screen reaches
+     * the multiplexer, not the terminal. Package-visible for direct
+     * unit tests.
      *
      * @param tmux the TMUX environment value, may be null
      * @param term the TERM environment value, may be null
      * @return true inside tmux or screen
      */
     static boolean isInMultiplexer(String tmux, String term) {
-        if (tmux != null && !tmux.isEmpty()) {
-            return true;
-        }
-        if (term == null) {
-            return false;
-        }
-        String lower = term.toLowerCase(java.util.Locale.ROOT);
-        return lower.startsWith("tmux") || lower.startsWith("screen");
+        return TerminalHeuristics.isInMultiplexer(tmux, term);
     }
 }
