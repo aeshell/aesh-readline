@@ -34,7 +34,7 @@ package org.aesh.terminal.tty;
  * @see org.aesh.terminal.Connection#splitScreen(double)
  * @see ScreenRegion
  */
-public interface SplitScreen {
+public interface SplitScreen extends AutoCloseable {
 
     /** Minimum number of rows a region can have. */
     int MIN_REGION_HEIGHT = 3;
@@ -95,7 +95,8 @@ public interface SplitScreen {
 
     /**
      * Close the split-screen layout and restore the terminal to
-     * a single full-screen region.
+     * a single full-screen region. Idempotent.
      */
+    @Override
     void close();
 }

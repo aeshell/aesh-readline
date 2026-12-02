@@ -34,14 +34,17 @@ import java.util.function.Consumer;
  *
  * @see org.aesh.terminal.Connection#splitScreen(double)
  */
-public interface ScreenRegion {
+public interface ScreenRegion extends AutoCloseable {
 
     /**
      * Write text to this region.
      * <p>
-     * The text is appended to the region's scrollback buffer and rendered
-     * within the region's bounds. If the text exceeds the visible area,
-     * older content scrolls up within the region.
+     * The text is line-buffered: content before the next newline is held
+     * and rendered once the line completes, so writes split across calls
+     * join into one row; use {@link #writeln(String)} for complete lines.
+     * Completed lines are appended to the region's scrollback buffer and
+     * rendered within the region's bounds. If the text exceeds the
+     * visible area, older content scrolls up within the region.
      * <p>
      * Thread-safe — can be called from any thread.
      *
@@ -81,5 +84,6 @@ public interface ScreenRegion {
      * Close this region, merging it back into the parent region.
      * After closing, this region can no longer be written to.
      */
+    @Override
     void close();
 }

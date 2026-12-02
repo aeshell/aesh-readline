@@ -284,7 +284,7 @@ public class SplitScreenRoutingTest {
             SplitScreen split = conn.splitScreen(0.5);
             conn.setCurrentRegion(split.topRegion());
             int mark = stub.captured.size();
-            conn.write("hello");
+            conn.write("hello\n");
             String delta = stub.delta(mark);
             assertEquals("top text must be drawn exactly once",
                     1, countOccurrences(delta, "hello"));
@@ -347,7 +347,7 @@ public class SplitScreenRoutingTest {
 
             split.resume();
             mark = stub.captured.size();
-            split.topRegion().write("visible");
+            split.topRegion().writeln("visible");
             assertEquals("resumed top writes must draw exactly once",
                     1, countOccurrences(stub.delta(mark), "visible"));
         } finally {
@@ -411,7 +411,7 @@ public class SplitScreenRoutingTest {
                     public void run() {
                         try {
                             for (int i = 0; i < perThread; i++) {
-                                split.topRegion().write(line + "-" + i);
+                                split.topRegion().writeln(line + "-" + i);
                             }
                         } catch (Throwable e) {
                             synchronized (failures) {
@@ -462,7 +462,7 @@ public class SplitScreenRoutingTest {
             assertEquals("bottom write must reach a plain Connection once",
                     "q", fake.delta(mark));
             mark = fake.mark();
-            split.topRegion().write("w");
+            split.topRegion().writeln("w");
             String delta = fake.delta(mark);
             assertEquals("top text must be drawn exactly once",
                     1, countOccurrences(delta, "w"));

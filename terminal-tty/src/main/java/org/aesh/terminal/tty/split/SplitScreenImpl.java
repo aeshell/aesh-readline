@@ -28,7 +28,9 @@ import org.aesh.terminal.Connection;
 import org.aesh.terminal.tty.ScreenRegion;
 import org.aesh.terminal.tty.Size;
 import org.aesh.terminal.tty.SplitScreen;
+import org.aesh.terminal.tty.utils.ShutdownHooks;
 import org.aesh.terminal.utils.LoggerUtil;
+import org.aesh.terminal.utils.WcWidth;
 
 /**
  * Implementation of split-screen using cursor addressing.
@@ -51,21 +53,27 @@ public class SplitScreenImpl implements SplitScreen {
     private final Connection connection;
     private final ScreenRegionImpl topRegion;
     private final ScreenRegionImpl bottomRegion;
-    private double ratio;
-    private String separator = "─";
-    private boolean suspended = false;
-    private boolean autoSuspended = false;
-    private boolean closed = false;
-    private Thread shutdownHook;
+    /**
+     * Invoked after {@link #close()} so the owning connection can drop its
+     * split reference and restore output routing. Set before the instance
+     * is published to the connection field.
+     */
+    private volatile Runnable onClose;
+    private volatile double ratio;
+    private volatile String separator = "─";
+    private volatile boolean suspended = false;
+    private volatile boolean autoSuspended = false;
+    private volatile boolean closed = false;
+    private ShutdownHooks.Task shutdownTask;
 
-    // Layout positions (1-based row numbers)
-    private int topStartRow;
-    private int topHeight;
-    private int separatorRow;
-    private int bottomStartRow;
-    private int bottomHeight;
-    private int termWidth;
-    private int termHeight;
+    // Layout positions (1-based row numbers); written under renderLock.
+    private volatile int topStartRow;
+    private volatile int topHeight;
+    private volatile int separatorRow;
+    private volatile int bottomStartRow;
+    private volatile int bottomHeight;
+    private volatile int termWidth;
+    private volatile int termHeight;
 
     /**
      * Create a split screen.
@@ -74,24 +82,49 @@ public class SplitScreenImpl implements SplitScreen {
      * @param ratio fraction of screen for the top region (0.0-1.0)
      */
     public SplitScreenImpl(Connection connection, double ratio) {
+        this(connection, ratio, null);
+    }
+
+    /**
+     * Create a split screen with a close callback.
+     *
+     * @param connection the terminal connection
+     * @param ratio fraction of screen for the top region (0.0-1.0)
+     * @param onClose invoked once after close, outside the render lock
+     */
+    public SplitScreenImpl(Connection connection, double ratio, Runnable onClose) {
         this.connection = connection;
         this.ratio = ratio;
+        this.onClose = onClose;
         this.topRegion = new ScreenRegionImpl(this, true, DEFAULT_SCROLLBACK);
         this.bottomRegion = new ScreenRegionImpl(this, false, DEFAULT_SCROLLBACK);
 
         calculateLayout();
         initialRender();
 
-        // Shutdown hook to reset terminal state on abnormal exit
-        shutdownHook = new Thread(() -> {
-            if (!closed) {
-                try {
-                    render("\033[r\033[2J\033[1;1H");
-                } catch (Exception ignored) {
+        // Shutdown task to reset terminal state on abnormal exit.
+        shutdownTask = ShutdownHooks.add(new ShutdownHooks.Task() {
+            @Override
+            public void run() {
+                if (!closed) {
+                    try {
+                        render("\033[r\033[2J\033[1;1H");
+                    } catch (Exception ignored) {
+                    }
                 }
             }
-        }, "SplitScreen-shutdown");
-        Runtime.getRuntime().addShutdownHook(shutdownHook);
+        });
+    }
+
+    /**
+     * Set the callback invoked after {@link #close()} (#417): the owning
+     * connection clears its split reference and region routing. Must be
+     * called before the instance is published to other threads.
+     *
+     * @param onClose the close callback, or null for none
+     */
+    public void setOnClose(Runnable onClose) {
+        this.onClose = onClose;
     }
 
     private void calculateLayout() {
@@ -167,20 +200,34 @@ public class SplitScreenImpl implements SplitScreen {
 
     private void appendSeparator(StringBuilder sb) {
         sb.append("\033[").append(separatorRow).append(";1H");
+        // Always clear the row first, so removing the separator (null or
+        // empty) erases the previous one instead of leaving it visible.
+        sb.append("\033[K");
         if (separator != null && !separator.isEmpty()) {
             // Dim style for separator
             sb.append("\033[2m");
-            int sepLen = separator.length();
-            for (int i = 0; i < termWidth; i += sepLen) {
-                int remaining = termWidth - i;
-                if (remaining >= sepLen) {
+            int sepCols = displayColumns(separator);
+            if (sepCols > 0) {
+                for (int cols = 0; cols + sepCols <= termWidth; cols += sepCols) {
                     sb.append(separator);
-                } else {
-                    sb.append(separator, 0, remaining);
                 }
             }
             sb.append("\033[0m");
         }
+    }
+
+    /** Display columns occupied by a string, wide characters included. */
+    private static int displayColumns(String s) {
+        int cols = 0;
+        for (int i = 0, n = s.length(); i < n;) {
+            int cp = s.codePointAt(i);
+            i += Character.charCount(cp);
+            int w = WcWidth.width(cp);
+            if (w > 0) {
+                cols += w;
+            }
+        }
+        return cols;
     }
 
     /** Lock for synchronizing terminal writes between regions. */
@@ -195,13 +242,7 @@ public class SplitScreenImpl implements SplitScreen {
             if (closed || suspended)
                 return;
 
-            // Split text into lines and add to scrollback
-            String[] lines = text.split("\n", -1);
-            for (String line : lines) {
-                if (!line.isEmpty()) {
-                    topRegion.scrollback.addLine(line);
-                }
-            }
+            topRegion.appendLines(text);
 
             // Redraw under the same lock so concurrent bottom-region
             // writes cannot interleave cursor save/restore sequences
@@ -223,9 +264,11 @@ public class SplitScreenImpl implements SplitScreen {
             sb.append("\033[K"); // clear line
 
             if (i < visibleLines.size()) {
-                String line = visibleLines.get(i);
-                // Truncate to terminal width (accounting for ANSI codes)
-                sb.append(line);
+                // Truncate to the region width, ANSI-aware, counting wide
+                // characters as display columns; a styled or truncated row
+                // ends with a reset so attributes cannot bleed into other
+                // rows or the prompt (#417).
+                sb.append(renderTruncated(visibleLines.get(i), termWidth));
             }
         }
 
@@ -233,6 +276,97 @@ public class SplitScreenImpl implements SplitScreen {
         sb.append("\0338");
 
         render(sb.toString());
+    }
+
+    /**
+     * Render one scrollback line clipped to the region width: escape
+     * sequences pass through uncounted, wide characters count their
+     * display columns, and content beyond the width is dropped.
+     *
+     * @param line the scrollback line, may contain ANSI sequences
+     * @param width the region width in display columns
+     * @return the renderable prefix, with a style reset appended when the
+     *         line was truncated or contained escape sequences
+     */
+    private static String renderTruncated(String line, int width) {
+        if (line.isEmpty() || width <= 0) {
+            return line;
+        }
+        StringBuilder out = new StringBuilder(line.length() + 4);
+        int cols = 0;
+        int i = 0;
+        boolean truncated = false;
+        boolean hasEscape = false;
+        while (i < line.length()) {
+            int cp = line.codePointAt(i);
+            i += Character.charCount(cp);
+            if (cp == 27) {
+                hasEscape = true;
+                out.appendCodePoint(cp);
+                i = copyEscapeSequence(line, out, i);
+                continue;
+            }
+            int w = WcWidth.width(cp);
+            if (w > 0 && cols + w > width) {
+                truncated = true;
+                break;
+            }
+            out.appendCodePoint(cp);
+            if (w > 0) {
+                cols += w;
+            }
+        }
+        if (truncated || hasEscape) {
+            out.append("\033[0m");
+        }
+        return out.toString();
+    }
+
+    /**
+     * Copy one escape sequence into {@code out}, starting at the index
+     * after the ESC byte, and return the index after the sequence.
+     * CSI runs to its final byte, OSC to BEL or ST, and anything else
+     * is a two-byte escape.
+     */
+    private static int copyEscapeSequence(String line, StringBuilder out, int i) {
+        int n = line.length();
+        if (i < n && line.charAt(i) == '[') {
+            out.append('[');
+            i++;
+            while (i < n) {
+                char c = line.charAt(i);
+                out.append(c);
+                i++;
+                if (c >= 0x40 && c <= 0x7E) {
+                    break;
+                }
+            }
+            return i;
+        }
+        if (i < n && line.charAt(i) == ']') {
+            out.append(']');
+            i++;
+            while (i < n) {
+                char c = line.charAt(i);
+                out.append(c);
+                i++;
+                if (c == '\007') {
+                    break;
+                }
+                if (c == 27 && i < n && line.charAt(i) == '\\') {
+                    out.append('\\');
+                    i++;
+                    break;
+                }
+            }
+            return i;
+        }
+        if (i < n) {
+            int next = line.codePointAt(i);
+            out.appendCodePoint(next);
+            return i + Character.charCount(next);
+        }
+        return i;
     }
 
     /**
@@ -244,42 +378,53 @@ public class SplitScreenImpl implements SplitScreen {
         if (closed)
             return;
 
-        // Check if terminal is too small for split
-        int minRequired = MIN_REGION_HEIGHT * 2 + 1;
-        Size fullSize = getFullTerminalSize();
-        if (fullSize.getHeight() < minRequired) {
-            if (!suspended) {
-                Log.LOGGER.log(Level.FINE, "Terminal too small for split ({0} rows, need {1}), auto-suspending",
-                        new Object[] { fullSize.getHeight(), minRequired });
-                autoSuspended = true;
-                suspend();
-            }
-            return;
-        }
-
-        // Terminal is large enough — auto-resume if previously auto-suspended
-        if (autoSuspended && suspended) {
-            autoSuspended = false;
-            suspended = false;
-            // Fall through to recalculate and redraw
-        }
-
-        if (suspended)
-            return;
-
-        calculateLayout();
-
         synchronized (renderLock) {
+            if (suspended && !autoSuspended) {
+                // Explicitly suspended: a command owns the full screen.
+                return;
+            }
+            // Check if terminal is too small for split
+            int minRequired = MIN_REGION_HEIGHT * 2 + 1;
+            Size fullSize = getFullTerminalSize();
+            if (fullSize.getHeight() < minRequired) {
+                if (!suspended) {
+                    Log.LOGGER.log(Level.FINE, "Terminal too small for split ({0} rows, need {1}), auto-suspending",
+                            new Object[] { fullSize.getHeight(), minRequired });
+                    autoSuspended = true;
+                    suspend();
+                }
+                return;
+            }
+
+            // Terminal is large enough — auto-resume if previously auto-suspended
+            if (autoSuspended && suspended) {
+                autoSuspended = false;
+                suspended = false;
+                // Fall through to recalculate and redraw
+            }
+
+            if (suspended)
+                return;
+
+            calculateLayout();
             renderLayout();
             redrawTopRegion();
         }
 
-        // Notify resize handlers
-        if (topRegion.resizeHandler != null) {
-            topRegion.resizeHandler.accept(topRegion.size());
+        notifyRegionResizes();
+    }
+
+    /**
+     * Notify both regions' resize handlers, outside the render lock.
+     */
+    private void notifyRegionResizes() {
+        Consumer<Size> top = topRegion.resizeHandler;
+        if (top != null) {
+            top.accept(topRegion.size());
         }
-        if (bottomRegion.resizeHandler != null) {
-            bottomRegion.resizeHandler.accept(bottomRegion.size());
+        Consumer<Size> bottom = bottomRegion.resizeHandler;
+        if (bottom != null) {
+            bottom.accept(bottomRegion.size());
         }
     }
 
@@ -340,13 +485,7 @@ public class SplitScreenImpl implements SplitScreen {
             redrawTopRegion();
         }
 
-        // Notify resize handlers
-        if (topRegion.resizeHandler != null) {
-            topRegion.resizeHandler.accept(topRegion.size());
-        }
-        if (bottomRegion.resizeHandler != null) {
-            bottomRegion.resizeHandler.accept(bottomRegion.size());
-        }
+        notifyRegionResizes();
     }
 
     @Override
@@ -356,33 +495,48 @@ public class SplitScreenImpl implements SplitScreen {
 
     @Override
     public void setSeparator(String separator) {
-        this.separator = separator;
-        StringBuilder sb = new StringBuilder();
-        sb.append("\0337"); // save cursor
-        appendSeparator(sb);
-        sb.append("\0338"); // restore cursor
-        render(sb.toString());
+        synchronized (renderLock) {
+            if (closed || suspended) {
+                return;
+            }
+            this.separator = separator;
+            StringBuilder sb = new StringBuilder();
+            sb.append("\0337"); // save cursor
+            appendSeparator(sb);
+            sb.append("\0338"); // restore cursor
+            render(sb.toString());
+        }
     }
 
     @Override
     public void suspend() {
-        if (!suspended) {
-            suspended = true;
-            // Reset scroll region and clear screen — the command takes over
-            render("\033[r\033[2J\033[1;1H");
+        synchronized (renderLock) {
+            if (!suspended && !closed) {
+                suspended = true;
+                // Reset scroll region and clear screen — the command takes over
+                render("\033[r\033[2J\033[1;1H");
+            }
         }
     }
 
     @Override
     public void resume() {
-        if (suspended) {
-            suspended = false;
-            calculateLayout();
-            synchronized (renderLock) {
-                initialRender();
-                redrawTopRegion();
+        synchronized (renderLock) {
+            if (!suspended || closed) {
+                return;
             }
+            if (getFullTerminalSize().getHeight() < MIN_REGION_HEIGHT * 2 + 1) {
+                // Still too small to show the split; stay suspended.
+                return;
+            }
+            suspended = false;
+            autoSuspended = false;
+            calculateLayout();
+            renderLayout();
+            redrawTopRegion();
         }
+
+        notifyRegionResizes();
     }
 
     @Override
@@ -396,16 +550,23 @@ public class SplitScreenImpl implements SplitScreen {
                 } catch (Exception e) {
                     Log.LOGGER.log(Level.FINE, "Failed to reset terminal on close", e);
                 }
-                // Remove shutdown hook (no longer needed)
-                if (shutdownHook != null) {
+                // Remove shutdown task (no longer needed)
+                if (shutdownTask != null) {
                     try {
-                        Runtime.getRuntime().removeShutdownHook(shutdownHook);
+                        ShutdownHooks.remove(shutdownTask);
                     } catch (IllegalStateException ignored) {
                         // JVM is already shutting down
                     }
-                    shutdownHook = null;
+                    shutdownTask = null;
                 }
             }
+        }
+        // Let the owning connection drop its split reference and restore
+        // output routing; identity-guarded there so a stale close cannot
+        // clear a replacement split. Runs outside the render lock.
+        Runnable callback = onClose;
+        if (callback != null) {
+            callback.run();
         }
     }
 
@@ -460,15 +621,18 @@ public class SplitScreenImpl implements SplitScreen {
 
         private final SplitScreenImpl splitScreen;
         private final boolean isTop;
+        /** Scrollback for the top region; the bottom region renders through readline and never buffers. */
         final ScrollbackBuffer scrollback;
+        /** Top region only: partial line awaiting its newline. */
+        private final StringBuilder pendingLine = new StringBuilder();
         volatile Consumer<Size> resizeHandler;
-        private int width;
-        private int height;
+        private volatile int width;
+        private volatile int height;
 
         ScreenRegionImpl(SplitScreenImpl splitScreen, boolean isTop, int scrollbackSize) {
             this.splitScreen = splitScreen;
             this.isTop = isTop;
-            this.scrollback = new ScrollbackBuffer(scrollbackSize);
+            this.scrollback = isTop ? new ScrollbackBuffer(scrollbackSize) : null;
         }
 
         void updateSize(int width, int height) {
@@ -476,15 +640,32 @@ public class SplitScreenImpl implements SplitScreen {
             this.height = height;
         }
 
+        /**
+         * Append text to the top region's line buffer: every completed
+         * line (up to a newline) moves to scrollback; a trailing partial
+         * line stays pending until its newline arrives, so split writes
+         * join into one row and blank lines are preserved (#417).
+         */
+        void appendLines(String text) {
+            pendingLine.append(text);
+            int nl;
+            while ((nl = pendingLine.indexOf("\n")) >= 0) {
+                scrollback.addLine(pendingLine.substring(0, nl));
+                pendingLine.delete(0, nl + 1);
+            }
+        }
+
         @Override
         public void write(String text) {
             if (isTop) {
                 splitScreen.writeToTopRegion(text);
-            } else {
+            } else if (!splitScreen.closed) {
                 // Bottom region — bypass region routing and go straight
                 // to the output boundary (readline handles its own
                 // rendering). Routing through Connection.write() would
-                // re-enter the current region and recurse.
+                // re-enter the current region and recurse. Writes pass
+                // through while suspended (the running command may own
+                // the screen), but never after close (#417).
                 splitScreen.render(text);
             }
         }
@@ -502,9 +683,22 @@ public class SplitScreenImpl implements SplitScreen {
         @Override
         public void clear() {
             synchronized (splitScreen.renderLock) {
-                scrollback.clear();
+                if (splitScreen.closed || splitScreen.suspended) {
+                    return;
+                }
                 if (isTop) {
+                    scrollback.clear();
+                    pendingLine.delete(0, pendingLine.length());
                     splitScreen.redrawTopRegion();
+                } else {
+                    // Erase the bottom region's visible rows without
+                    // touching the separator or the top region (#417).
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("\0337"); // save cursor
+                    sb.append("\033[").append(splitScreen.getBottomStartRow()).append(";1H");
+                    sb.append("\033[J"); // erase to end of display
+                    sb.append("\0338"); // restore cursor
+                    splitScreen.render(sb.toString());
                 }
             }
         }

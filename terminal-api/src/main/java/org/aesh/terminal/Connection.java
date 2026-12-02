@@ -446,7 +446,8 @@ public interface Connection extends Appendable, AutoCloseable {
      * of the screen. The bottom region (the original/main area) is where
      * readline continues to operate.
      * <p>
-     * The returned {@link org.aesh.terminal.tty.ScreenRegion} is the new top region. Write to it
+     * The returned {@link org.aesh.terminal.tty.SplitScreen} exposes the new top
+     * region via {@link org.aesh.terminal.tty.SplitScreen#topRegion()}. Write to it
      * to display output (logs, monitoring data, etc.) that scrolls
      * independently from the readline prompt.
      * <p>
@@ -455,9 +456,10 @@ public interface Connection extends Appendable, AutoCloseable {
      *
      * @param ratio fraction of the screen for the top region (0.0-1.0),
      *        e.g. 0.67 for top 2/3
-     * @return the new top ScreenRegion
-     * @throws IllegalArgumentException if ratio results in regions smaller
-     *         than {@link org.aesh.terminal.tty.SplitScreen#MIN_REGION_HEIGHT}
+     * @return the SplitScreen managing the new layout
+     * @throws IllegalArgumentException if the ratio is not between 0 and 1
+     *         (exclusive) or the terminal is too small for regions of
+     *         {@link org.aesh.terminal.tty.SplitScreen#MIN_REGION_HEIGHT}
      * @throws UnsupportedOperationException if split screen is not supported
      */
     default org.aesh.terminal.tty.SplitScreen splitScreen(double ratio) {

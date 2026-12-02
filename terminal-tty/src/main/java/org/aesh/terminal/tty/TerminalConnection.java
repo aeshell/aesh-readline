@@ -777,7 +777,7 @@ public class TerminalConnection extends AbstractConnection {
         // When split screen is active, return the bottom region size
         // so readline constrains itself to the bottom region bounds
         org.aesh.terminal.tty.split.SplitScreenImpl split = splitScreenImpl;
-        if (split != null && !split.isSuspended()) {
+        if (split != null && !split.isClosed() && !split.isSuspended()) {
             return split.bottomRegion().size();
         }
         return terminal.getSize();
@@ -809,25 +809,47 @@ public class TerminalConnection extends AbstractConnection {
 
     @Override
     public org.aesh.terminal.tty.SplitScreen splitScreen(double ratio) {
-        if (splitScreenImpl != null) {
-            throw new IllegalStateException("Screen is already split");
-        }
-        Size termSize = size();
-        int availableRows = termSize.getHeight() - 1; // 1 for separator
-        int topRows = (int) (availableRows * ratio);
-        int bottomRows = availableRows - topRows;
-        if (topRows < SplitScreen.MIN_REGION_HEIGHT || bottomRows < SplitScreen.MIN_REGION_HEIGHT) {
+        if (Double.isNaN(ratio) || ratio <= 0.0 || ratio >= 1.0) {
             throw new IllegalArgumentException(
-                    "Terminal too small for split: " + termSize.getHeight() + " rows, need at least "
-                            + (SplitScreen.MIN_REGION_HEIGHT * 2 + 1));
+                    "Split ratio must be between 0 and 1 (exclusive): " + ratio);
         }
-        splitScreenImpl = new org.aesh.terminal.tty.split.SplitScreenImpl(this, ratio);
-        return splitScreenImpl;
+        final org.aesh.terminal.tty.split.SplitScreenImpl split;
+        synchronized (this) {
+            org.aesh.terminal.tty.split.SplitScreenImpl existing = splitScreenImpl;
+            if (existing != null && !existing.isClosed()) {
+                throw new IllegalStateException("Screen is already split");
+            }
+            Size termSize = size();
+            int availableRows = termSize.getHeight() - 1; // 1 for separator
+            int topRows = (int) (availableRows * ratio);
+            int bottomRows = availableRows - topRows;
+            if (topRows < SplitScreen.MIN_REGION_HEIGHT || bottomRows < SplitScreen.MIN_REGION_HEIGHT) {
+                throw new IllegalArgumentException(
+                        "Terminal too small for split: " + termSize.getHeight() + " rows, need at least "
+                                + (SplitScreen.MIN_REGION_HEIGHT * 2 + 1));
+            }
+            split = new org.aesh.terminal.tty.split.SplitScreenImpl(this, ratio);
+            // Identity-guarded release: close() clears the split reference
+            // and region routing so the connection can be split again, and
+            // a stale close can never clear a replacement split (#417).
+            split.setOnClose(new Runnable() {
+                @Override
+                public void run() {
+                    if (splitScreenImpl == split) {
+                        splitScreenImpl = null;
+                        currentRegion = null;
+                    }
+                }
+            });
+            splitScreenImpl = split;
+        }
+        return split;
     }
 
     @Override
     public org.aesh.terminal.tty.SplitScreen splitScreen() {
-        return splitScreenImpl;
+        org.aesh.terminal.tty.split.SplitScreenImpl split = splitScreenImpl;
+        return split != null && !split.isClosed() ? split : null;
     }
 
     @Override
@@ -939,6 +961,7 @@ public class TerminalConnection extends AbstractConnection {
         // Close split screen if active
         org.aesh.terminal.tty.split.SplitScreenImpl split = splitScreenImpl;
         splitScreenImpl = null;
+        currentRegion = null;
         if (split != null) {
             try {
                 split.close();
