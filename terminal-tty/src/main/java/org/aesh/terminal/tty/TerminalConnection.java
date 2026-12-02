@@ -832,12 +832,18 @@ public class TerminalConnection extends AbstractConnection {
             // Identity-guarded release: close() clears the split reference
             // and region routing so the connection can be split again, and
             // a stale close can never clear a replacement split (#417).
+            // The check-and-clear runs under the connection monitor so it
+            // is atomic against a concurrent splitScreen() installing a
+            // replacement — close() invokes the callback outside its
+            // render lock, so no lock-order cycle exists.
             split.setOnClose(new Runnable() {
                 @Override
                 public void run() {
-                    if (splitScreenImpl == split) {
-                        splitScreenImpl = null;
-                        currentRegion = null;
+                    synchronized (TerminalConnection.this) {
+                        if (splitScreenImpl == split) {
+                            splitScreenImpl = null;
+                            currentRegion = null;
+                        }
                     }
                 }
             });

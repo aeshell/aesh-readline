@@ -350,13 +350,12 @@ public class Readline {
                 try {
                     // Delete the rendered status rows so they do not stay
                     // frozen in the scrollback above the next session's
-                    // prompt (#416). The accept-line path already deleted
-                    // them in parse(); this covers the signal paths where
-                    // the buffer is still intact and the cursor sits on
-                    // its row.
+                    // prompt (#416). The accept-line and interrupt paths
+                    // already deleted them while the cursor row was still
+                    // known; this covers any remaining finish() caller
+                    // where the buffer is intact.
                     deleteRenderedStatusRows(
-                            consoleBuffer.buffer().cursorDisplayRow(conn.size().getWidth())
-                                    + renderedStatusRows);
+                            consoleBuffer.buffer().cursorDisplayRow(conn.size().getWidth()));
                     // End synchronized output BEFORE closing the connection.
                     // Leaving BSU active without ESU causes the terminal to
                     // buffer all output indefinitely.
@@ -412,8 +411,11 @@ public class Readline {
                     // Delete the status rows before the line is submitted:
                     // the cursor sits at the line end (accept-line moved it
                     // there), and CSI M shifts the submitted line up into
-                    // the freed rows without rewriting it (#416).
-                    deleteRenderedStatusRows(lineEndRow + renderedStatusRows);
+                    // the freed rows without rewriting it. The cursor is
+                    // then restored to the submitted line's last row so
+                    // the newline below lands where the no-status path
+                    // puts it (#416).
+                    deleteRenderedStatusRows(lineEndRow);
                     conn.stdoutHandler().accept(Config.CR);
                     if (shellIntegrationEnabled)
                         conn.terminal().writeCommandStart();
@@ -474,6 +476,14 @@ public class Readline {
                                     parse(Key.CTRL_C);
                                     break;
                                 } else {
+                                    // Delete the rendered status rows while
+                                    // the cursor is still on its row, BEFORE
+                                    // the ^C echo and newline move it down:
+                                    // after them the row math would be off
+                                    // by one and CSI M would delete the
+                                    // prompt row instead of the status (#416).
+                                    deleteRenderedStatusRows(
+                                            consoleBuffer.buffer().cursorDisplayRow(conn.size().getWidth()));
                                     if (attributes.getLocalFlag(Attributes.LocalFlag.ECHOCTL)) {
                                         conn.stdoutHandler().accept(new int[] { '^', 'C' });
                                     }
@@ -615,6 +625,14 @@ public class Readline {
          * @param text the text to print above, or empty/null for status-only redraw
          */
         private void printAboveImpl(String text) {
+            printAboveImpl(text, conn.size().getWidth());
+        }
+
+        /**
+         * Width-taking variant: resize() must pass the NEW width from its
+         * Size argument, because the connection may not report it yet.
+         */
+        private void printAboveImpl(String text, int width) {
             if (Readline.this.inputProcessor != AeshInputProcessor.this) {
                 // This session already finished (or was replaced); a racing
                 // printAbove captured the handler before finish() cleared it.
@@ -625,13 +643,12 @@ public class Readline {
                 statusMessages = ((AbstractConnection) conn).getStatusMessages();
             }
             boolean hasText = text != null && !text.isEmpty();
-            int newStatusRows = statusDisplayRows(conn.size().getWidth(), statusMessages);
+            int newStatusRows = statusDisplayRows(width, statusMessages);
 
             if (!hasText && statusMessages.isEmpty() && renderedStatusRows == 0) {
                 return;
             }
 
-            int width = conn.size().getWidth();
             Buffer buf = consoleBuffer.buffer();
 
             // Cursor display row (includes extra prompt lines for multi-line prompts)
@@ -720,19 +737,31 @@ public class Readline {
          * the submitted prompt+line — shifts up unchanged, so finished
          * sessions leave the same scrollback as the no-status-line path
          * without any reprint (#416).
+         * <p>
+         * Must be called while the cursor is on the row given by
+         * {@code cursorRow} (relative to the prompt's first row): the
+         * cursor moves up over the rendered status rows, deletes them, and
+         * moves back down to the row holding the content it started on.
          * Must be called while holding the Readline.this lock.
          *
-         * @param rowsUp rows from the cursor's row up to the status top
+         * @param cursorRow the cursor's display row, 0 = prompt's first row
          */
-        private void deleteRenderedStatusRows(int rowsUp) {
+        private void deleteRenderedStatusRows(int cursorRow) {
             if (renderedStatusRows == 0) {
                 return;
             }
             StringBuilder sb = new StringBuilder();
+            int rowsUp = cursorRow + renderedStatusRows;
             if (rowsUp > 0) {
                 sb.append("\033[").append(rowsUp).append('A');
             }
             sb.append("\033[").append(renderedStatusRows).append('M');
+            if (cursorRow > 0) {
+                // CSI M leaves the cursor at the status top, now holding
+                // the former prompt row; move back down to the row the
+                // cursor started on (the submitted line's last row).
+                sb.append("\033[").append(cursorRow).append('B');
+            }
             conn.write(sb.toString());
             renderedStatusRows = 0;
         }
@@ -741,6 +770,11 @@ public class Readline {
             // WINCH thread: hold the readline lock so an async printAbove or
             // a signal redraw cannot interleave with this redraw (#416).
             synchronized (Readline.this) {
+                if (Readline.this.inputProcessor != AeshInputProcessor.this) {
+                    // This session already finished; a WINCH racing
+                    // finish()'s handler restoration must not touch it.
+                    return;
+                }
                 //redraw the buffer when we resize
                 if (synchronizedOutputSupported)
                     conn.terminal().enableSynchronizedOutput();
@@ -754,8 +788,10 @@ public class Readline {
                 if (synchronizedOutputSupported)
                     conn.terminal().disableSynchronizedOutput();
                 // Status rows may re-wrap at the new width; re-render them
-                // above the redrawn prompt (no-op without status lines).
-                printAboveImpl(null);
+                // above the redrawn prompt, computed at the NEW width (the
+                // connection may not report it yet). No-op without status
+                // lines.
+                printAboveImpl(null, size.getWidth());
             }
         }
 

@@ -320,6 +320,102 @@ public class SplitScreenLifecycleTest {
         }
     }
 
+    @Test
+    public void testStaleCloseDoesNotClearReplacementSplit() {
+        SplitScreenRoutingTest.StubTerminal stub = new SplitScreenRoutingTest.StubTerminal();
+        TerminalConnection conn = new TerminalConnection(stub);
+        try {
+            SplitScreen first = conn.splitScreen(0.5);
+            first.close();
+            SplitScreen second = conn.splitScreen(0.5);
+            // A late close of the replaced split must not clear the live
+            // one: the release callback is identity-guarded and runs once.
+            first.close();
+            assertEquals("the replacement split must survive a stale close",
+                    second, conn.splitScreen());
+            assertTrue("the replacement split must stay active",
+                    conn.size().getHeight() < stub.height);
+            second.close();
+        } finally {
+            conn.close();
+        }
+    }
+
+    @Test
+    public void testPartialTopWritesDoNotRepaint() {
+        SplitScreenRoutingTest.StubTerminal stub = new SplitScreenRoutingTest.StubTerminal();
+        TerminalConnection conn = new TerminalConnection(stub);
+        try {
+            SplitScreen split = conn.splitScreen(0.5);
+            int mark = stub.captured.size();
+            split.topRegion().write("a");
+            split.topRegion().write("b");
+            assertEquals("partial writes must not repaint the region",
+                    "", stub.delta(mark));
+            split.topRegion().write("c\n");
+            String out = stub.delta(mark);
+            assertTrue("the completed line must paint once",
+                    out.contains("abc"));
+            assertEquals("exactly one repaint for the completed line",
+                    1, countOccurrences(out, ESC + "7"));
+        } finally {
+            conn.close();
+        }
+    }
+
+    @Test
+    public void testTopWritesWithCarriageReturnNewlineStripCR() {
+        SplitScreenRoutingTest.StubTerminal stub = new SplitScreenRoutingTest.StubTerminal();
+        TerminalConnection conn = new TerminalConnection(stub);
+        try {
+            SplitScreen split = conn.splitScreen(0.5);
+            split.topRegion().write("x\r\n");
+            List<String> lines = topLines(split);
+            assertEquals(1, lines.size());
+            assertEquals("Windows CRLF must not leave \\r on the line",
+                    "x", lines.get(0));
+        } finally {
+            conn.close();
+        }
+    }
+
+    @Test
+    public void testAnsiStyledSeparatorTilesByVisibleColumns() {
+        SplitScreenRoutingTest.StubTerminal stub = new SplitScreenRoutingTest.StubTerminal();
+        TerminalConnection conn = new TerminalConnection(stub);
+        try {
+            SplitScreen split = conn.splitScreen(0.5);
+            int mark = stub.captured.size();
+            // One visible column: the escape sequences must not count.
+            split.setSeparator(ESC + "[36m=" + ESC + "[0m");
+            String out = stub.delta(mark);
+            assertEquals("a styled separator must tile the full width",
+                    stub.width, countOccurrences(out, "="));
+        } finally {
+            conn.close();
+        }
+    }
+
+    @Test
+    public void testSeparatorStoredWhileSuspendedAppliesOnResume() {
+        SplitScreenRoutingTest.StubTerminal stub = new SplitScreenRoutingTest.StubTerminal();
+        TerminalConnection conn = new TerminalConnection(stub);
+        try {
+            SplitScreen split = conn.splitScreen(0.5);
+            split.suspend();
+            int mark = stub.captured.size();
+            split.setSeparator("=");
+            assertEquals("setSeparator while suspended must not render",
+                    "", stub.delta(mark));
+            split.resume();
+            String out = stub.delta(mark);
+            assertTrue("resume must draw the stored separator",
+                    countOccurrences(out, "=") >= stub.width - 1);
+        } finally {
+            conn.close();
+        }
+    }
+
     private static int countOccurrences(String haystack, String needle) {
         int count = 0;
         int from = 0;

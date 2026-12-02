@@ -314,25 +314,37 @@ public final class Buffer {
     /**
      * Walks the prompt's last line and the buffer up to {@code position}
      * counting display rows.
+     * <p>
+     * A prompt wider than the terminal wraps onto extra rows beyond the
+     * explicit newline rows counted by {@code promptExtraLines}; a column
+     * that exactly fills the width is a pending wrap (the cursor has not
+     * moved to the next row yet); and masked input echoes one column per
+     * character regardless of the underlying code point's width.
      */
     private int displayRowUpTo(int position, int width) {
         if (width <= 0)
             return promptExtraLines;
-        int row = promptExtraLines;
-        int col = promptLastLineColumns();
+        int promptCols = promptLastLineColumns();
+        int row = promptExtraLines + promptCols / width;
+        int col = promptCols % width;
+        if (isMasking() && prompt.getMask() == 0) {
+            // Invisible input: nothing is echoed, so the cursor never
+            // leaves the prompt's last row.
+            return row;
+        }
         for (int i = 0; i < position; i++) {
             int cp = line[i];
             if (cp == '\n') {
                 row++;
                 col = 0;
             } else {
-                int w = WcWidth.width(cp);
+                int w = isMasking() ? 1 : WcWidth.width(cp);
                 if (w > 0) {
-                    col += w;
-                    if (col > width) {
+                    if (col + w > width) {
                         row++;
-                        col = w;
+                        col = 0;
                     }
+                    col += w;
                 }
             }
         }

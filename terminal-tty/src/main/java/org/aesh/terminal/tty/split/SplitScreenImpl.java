@@ -30,6 +30,7 @@ import org.aesh.terminal.tty.Size;
 import org.aesh.terminal.tty.SplitScreen;
 import org.aesh.terminal.tty.utils.ShutdownHooks;
 import org.aesh.terminal.utils.LoggerUtil;
+import org.aesh.terminal.utils.Parser;
 import org.aesh.terminal.utils.WcWidth;
 
 /**
@@ -216,11 +217,15 @@ public class SplitScreenImpl implements SplitScreen {
         }
     }
 
-    /** Display columns occupied by a string, wide characters included. */
+    /**
+     * Display columns occupied by a string's visible text, wide
+     * characters included and ANSI escape sequences excluded.
+     */
     private static int displayColumns(String s) {
+        String plain = Parser.stripAwayAnsiCodes(s);
         int cols = 0;
-        for (int i = 0, n = s.length(); i < n;) {
-            int cp = s.codePointAt(i);
+        for (int i = 0, n = plain.length(); i < n;) {
+            int cp = plain.codePointAt(i);
             i += Character.charCount(cp);
             int w = WcWidth.width(cp);
             if (w > 0) {
@@ -238,15 +243,22 @@ public class SplitScreenImpl implements SplitScreen {
      * Called by ScreenRegionImpl. Thread-safe.
      */
     void writeToTopRegion(String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
         synchronized (renderLock) {
             if (closed || suspended)
                 return;
 
-            topRegion.appendLines(text);
-
-            // Redraw under the same lock so concurrent bottom-region
-            // writes cannot interleave cursor save/restore sequences
-            redrawTopRegion();
+            // Only repaint when at least one line completed: partial
+            // writes accumulate in the pending buffer and repaint later,
+            // so write("a"); write("b"); write("c\n") repaints once, not
+            // three times (#417).
+            if (topRegion.appendLines(text)) {
+                // Redraw under the same lock so concurrent bottom-region
+                // writes cannot interleave cursor save/restore sequences
+                redrawTopRegion();
+            }
         }
     }
 
@@ -496,10 +508,17 @@ public class SplitScreenImpl implements SplitScreen {
     @Override
     public void setSeparator(String separator) {
         synchronized (renderLock) {
-            if (closed || suspended) {
+            if (closed) {
                 return;
             }
+            // Always store the new separator so resume() picks it up,
+            // mirroring setSplitRatio's store-while-suspended behavior.
             this.separator = separator;
+            if (suspended) {
+                // The layout is hidden; resume() redraws with the new
+                // separator.
+                return;
+            }
             StringBuilder sb = new StringBuilder();
             sb.append("\0337"); // save cursor
             appendSeparator(sb);
@@ -541,9 +560,11 @@ public class SplitScreenImpl implements SplitScreen {
 
     @Override
     public void close() {
+        boolean didClose = false;
         synchronized (renderLock) {
             if (!closed) {
                 closed = true;
+                didClose = true;
                 // Reset scroll region, clear screen
                 try {
                     render("\033[r\033[2J\033[1;1H");
@@ -561,12 +582,14 @@ public class SplitScreenImpl implements SplitScreen {
                 }
             }
         }
-        // Let the owning connection drop its split reference and restore
-        // output routing; identity-guarded there so a stale close cannot
-        // clear a replacement split. Runs outside the render lock.
-        Runnable callback = onClose;
-        if (callback != null) {
-            callback.run();
+        if (didClose) {
+            // Let the owning connection drop its split reference and restore
+            // output routing; identity-guarded there so a stale close cannot
+            // clear a replacement split. Runs once, outside the render lock.
+            Runnable callback = onClose;
+            if (callback != null) {
+                callback.run();
+            }
         }
     }
 
@@ -644,22 +667,33 @@ public class SplitScreenImpl implements SplitScreen {
          * Append text to the top region's line buffer: every completed
          * line (up to a newline) moves to scrollback; a trailing partial
          * line stays pending until its newline arrives, so split writes
-         * join into one row and blank lines are preserved (#417).
+         * join into one row and blank lines are preserved (#417). A
+         * carriage return directly before the newline is dropped, so
+         * Windows CRLF writes do not leave \r on the scrollback line.
+         *
+         * @return true when at least one line completed
          */
-        void appendLines(String text) {
+        boolean appendLines(String text) {
             pendingLine.append(text);
+            boolean completed = false;
             int nl;
             while ((nl = pendingLine.indexOf("\n")) >= 0) {
-                scrollback.addLine(pendingLine.substring(0, nl));
+                String line = pendingLine.substring(0, nl);
+                if (line.endsWith("\r")) {
+                    line = line.substring(0, line.length() - 1);
+                }
+                scrollback.addLine(line);
+                completed = true;
                 pendingLine.delete(0, nl + 1);
             }
+            return completed;
         }
 
         @Override
         public void write(String text) {
             if (isTop) {
                 splitScreen.writeToTopRegion(text);
-            } else if (!splitScreen.closed) {
+            } else if (!splitScreen.closed && text != null) {
                 // Bottom region — bypass region routing and go straight
                 // to the output boundary (readline handles its own
                 // rendering). Routing through Connection.write() would

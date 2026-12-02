@@ -48,9 +48,9 @@ public class StatusLineTest {
 
     private static final String ESC = "\033";
 
-    /** Connection capturing raw (unstripped) output, with a fixed size. */
+    /** Connection capturing raw (unstripped) output, with a settable size. */
     private static final class StatusConnection extends AbstractConnection {
-        private final Size size;
+        private volatile Size size;
         private final StringBuilder out = new StringBuilder();
 
         StatusConnection(int width, int height) {
@@ -58,6 +58,10 @@ public class StatusLineTest {
             attributes = new Attributes();
             eventDecoder = new EventDecoder(attributes);
             reading = true;
+        }
+
+        void setSize(int width, int height) {
+            this.size = new Size(width, height);
         }
 
         String output() {
@@ -331,23 +335,28 @@ public class StatusLineTest {
     @Test
     public void testResizeRerendersStatusLines() {
         StatusConnection conn = new StatusConnection(10, 24);
-        conn.registerStatusLine(100).setMessage("abc");
+        // 20 display columns at width 10: the status message wraps to two
+        // rendered rows.
+        conn.registerStatusLine(100).setMessage("abcdefghijklmnopqrst");
         Readline readline = ReadlineBuilder.builder().build();
         readline.readline(conn, ": ", submitted -> {
         });
         conn.read(Key.a);
 
         // Widen to 40 columns: the status row re-wrap changes and the status
-        // block must be re-rendered above the redrawn prompt.
+        // block must be re-rendered above the redrawn prompt, computed at
+        // the NEW width while moving up over the rows RENDERED at the old
+        // one (two rows).
         conn.clearOutput();
         Consumer<org.aesh.terminal.tty.Size> sizeHandler = conn.sizeHandler();
-        // The session installed its resize handler; drive it directly with
-        // the new size.
+        conn.setSize(40, 24);
         sizeHandler.accept(new Size(40, 24));
 
         String redraw = conn.output();
-        assertTrue("status text must be re-rendered on resize", redraw.contains("abc"));
+        assertTrue("status text must be re-rendered on resize", redraw.contains("abcdefghijklmnopqrst"));
         assertTrue("prompt must be redrawn on resize", redraw.contains(": "));
+        assertTrue("the status redraw must move up over the two rendered rows",
+                redraw.contains(ESC + "[2A"));
     }
 
     @Test
@@ -357,6 +366,108 @@ public class StatusLineTest {
         conn.printAbove("");
         assertEquals("inactive-readline printAbove must not write anything",
                 "", conn.output());
+    }
+
+    @Test
+    public void testInterruptDeletesStatusBeforeEchoAndNewline() {
+        StatusConnection conn = new StatusConnection(10, 24);
+        conn.attributes().setLocalFlag(org.aesh.terminal.Attributes.LocalFlag.ECHOCTL, true);
+        conn.registerStatusLine(100).setMessage("abc");
+        Readline readline = ReadlineBuilder.builder().build();
+        readline.readline(conn, ": ", submitted -> {
+        });
+        conn.read(Key.a);
+        conn.read(Key.b);
+
+        conn.clearOutput();
+        conn.read(Key.CTRL_C);
+
+        String out = conn.output();
+        int delete = out.indexOf(ESC + "[1M");
+        int echo = out.indexOf("^C");
+        int newline = out.indexOf('\n');
+        assertTrue("interrupt must delete the rendered status row", delete >= 0);
+        assertTrue("^C must be echoed with ECHOCTL", echo >= 0);
+        // The delete must happen while the cursor is still on its row,
+        // BEFORE the echo and the newline move it down: after them the row
+        // math is off by one and CSI M deletes the prompt row instead.
+        assertTrue("status delete must precede the ^C echo: " + out,
+                delete < echo);
+        assertTrue("status delete must precede the newline",
+                delete < newline);
+    }
+
+    @Test
+    public void testMultiRowSubmitRestoresCursorToLastRow() {
+        StatusConnection conn = new StatusConnection(10, 24);
+        conn.registerStatusLine(100).setMessage("abc");
+        Readline readline = ReadlineBuilder.builder().build();
+        readline.readline(conn, ": ", submitted -> {
+        });
+        // 14 chars + 2-col prompt on width 10: the line wraps to two rows,
+        // so the cursor (and the line end) sit on row 1.
+        conn.read(Key.h);
+        conn.read(Key.e);
+        conn.read(Key.l);
+        conn.read(Key.l);
+        conn.read(Key.o);
+        conn.read(Key.SPACE);
+        conn.read(Key.w);
+        conn.read(Key.o);
+        conn.read(Key.r);
+        conn.read(Key.l);
+        conn.read(Key.d);
+        conn.read(Key.SPACE);
+        conn.read(Key.x);
+        conn.read(Key.y);
+
+        conn.clearOutput();
+        conn.read(Key.ENTER);
+
+        String out = conn.output();
+        // Delete moves up over the rendered status row plus the wrapped
+        // line row (2), deletes the status row, then moves back DOWN to
+        // the submitted line's last row so the newline lands where the
+        // no-status path puts it.
+        assertTrue("delete must move up over status + wrapped rows",
+                out.contains(ESC + "[2A"));
+        assertTrue("delete must remove the status row", out.contains(ESC + "[1M"));
+        assertTrue("cursor must be restored to the submitted line's last row",
+                out.contains(ESC + "[1B"));
+        int down = out.indexOf(ESC + "[1B");
+        int newline = out.indexOf('\n');
+        assertTrue("the row restore must precede the submit newline",
+                down >= 0 && newline > down);
+    }
+
+    @Test
+    public void testBufferRowMathExactFillAndWidePrompt() {
+        // Exact fill is a pending wrap: the cursor has not moved to the
+        // next row yet (2-col prompt + 8 chars = 10 columns on width 10).
+        Buffer exact = new Buffer(new org.aesh.readline.prompt.Prompt(": "));
+        for (int i = 0; i < 8; i++) {
+            exact.insert(ints -> {
+            }, 'a' + i, 10);
+        }
+        assertEquals("exact fill stays on the prompt row", 0, exact.cursorDisplayRow(10));
+        exact.insert(ints -> {
+        }, 'z', 10);
+        assertEquals("the eleventh char wraps to row 1", 1, exact.cursorDisplayRow(10));
+
+        // A prompt wider than the terminal wraps onto extra rows beyond
+        // the explicit newline rows.
+        Buffer widePrompt = new Buffer(new org.aesh.readline.prompt.Prompt("012345678901"));
+        assertEquals("12-column prompt on width 10 starts on row 1",
+                1, widePrompt.cursorDisplayRow(10));
+
+        // Masked input echoes one column per character.
+        Buffer masked = new Buffer(new org.aesh.readline.prompt.Prompt(": ", '*'));
+        for (int i = 0; i < 5; i++) {
+            masked.insert(ints -> {
+            }, 0x4E00, 10);
+        }
+        assertEquals("five masked CJK chars echo five columns, not ten",
+                0, masked.cursorDisplayRow(10));
     }
 
     private static int countOccurrences(String haystack, String needle) {
