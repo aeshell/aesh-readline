@@ -476,20 +476,21 @@ public class Readline {
                                     parse(Key.CTRL_C);
                                     break;
                                 } else {
-                                    // Delete the rendered status rows while
-                                    // the cursor is still on its row, BEFORE
-                                    // the ^C echo and newline move it down:
-                                    // after them the row math would be off
-                                    // by one and CSI M would delete the
-                                    // prompt row instead of the status (#416).
-                                    deleteRenderedStatusRows(
-                                            consoleBuffer.buffer().cursorDisplayRow(conn.size().getWidth()));
+                                    int cursorRow = consoleBuffer.buffer()
+                                            .cursorDisplayRow(conn.size().getWidth());
                                     if (attributes.getLocalFlag(Attributes.LocalFlag.ECHOCTL)) {
                                         conn.stdoutHandler().accept(new int[] { '^', 'C' });
                                     }
-                                    if (!flags.containsKey(ReadlineFlag.NO_PROMPT_REDRAW_ON_INTR)) {
+                                    boolean crEmitted = !flags.containsKey(ReadlineFlag.NO_PROMPT_REDRAW_ON_INTR);
+                                    if (crEmitted) {
                                         conn.stdoutHandler().accept(Config.CR);
                                     }
+                                    // Delete the rendered status rows AFTER
+                                    // echoing ^C (so CSI M's reset to column 1
+                                    // never overwrites the prompt) and account
+                                    // for Config.CR having advanced the cursor
+                                    // down one row (#416).
+                                    deleteRenderedStatusRows(cursorRow + (crEmitted ? 1 : 0));
                                 }
                                 // User's signal handler runs first so that
                                 // sub-command mode and other stateful handlers can
@@ -775,6 +776,17 @@ public class Readline {
                     // finish()'s handler restoration must not touch it.
                     return;
                 }
+                boolean hasStatus = renderedStatusRows > 0
+                        || (conn instanceof AbstractConnection
+                                && !((AbstractConnection) conn).getStatusMessages().isEmpty());
+                if (hasStatus) {
+                    // Single BSU/erase/redraw pass: update buffer width and
+                    // let printAboveImpl redraw status lines + prompt + buffer
+                    // together instead of double-redrawing (#416).
+                    inputProcessor.consoleBuffer.setSize(size);
+                    printAboveImpl(null, size.getWidth());
+                    return;
+                }
                 //redraw the buffer when we resize
                 if (synchronizedOutputSupported)
                     conn.terminal().enableSynchronizedOutput();
@@ -787,11 +799,6 @@ public class Readline {
                 inputProcessor.consoleBuffer.renderRightPrompt();
                 if (synchronizedOutputSupported)
                     conn.terminal().disableSynchronizedOutput();
-                // Status rows may re-wrap at the new width; re-render them
-                // above the redrawn prompt, computed at the NEW width (the
-                // connection may not report it yet). No-op without status
-                // lines.
-                printAboveImpl(null, size.getWidth());
             }
         }
 

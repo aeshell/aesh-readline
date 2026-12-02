@@ -354,7 +354,8 @@ public class StatusLineTest {
 
         String redraw = conn.output();
         assertTrue("status text must be re-rendered on resize", redraw.contains("abcdefghijklmnopqrst"));
-        assertTrue("prompt must be redrawn on resize", redraw.contains(": "));
+        assertEquals("prompt must be redrawn once (single pass, no double redraw)",
+                1, countOccurrences(redraw, ": "));
         assertTrue("the status redraw must move up over the two rendered rows",
                 redraw.contains(ESC + "[2A"));
     }
@@ -369,7 +370,7 @@ public class StatusLineTest {
     }
 
     @Test
-    public void testInterruptDeletesStatusBeforeEchoAndNewline() {
+    public void testInterruptEchoesThenDeletesStatusAccountingForNewline() {
         StatusConnection conn = new StatusConnection(10, 24);
         conn.attributes().setLocalFlag(org.aesh.terminal.Attributes.LocalFlag.ECHOCTL, true);
         conn.registerStatusLine(100).setMessage("abc");
@@ -383,18 +384,19 @@ public class StatusLineTest {
         conn.read(Key.CTRL_C);
 
         String out = conn.output();
-        int delete = out.indexOf(ESC + "[1M");
         int echo = out.indexOf("^C");
         int newline = out.indexOf('\n');
-        assertTrue("interrupt must delete the rendered status row", delete >= 0);
+        int up = out.indexOf(ESC + "[2A");
+        int delete = out.indexOf(ESC + "[1M");
+        int down = out.indexOf(ESC + "[1B");
         assertTrue("^C must be echoed with ECHOCTL", echo >= 0);
-        // The delete must happen while the cursor is still on its row,
-        // BEFORE the echo and the newline move it down: after them the row
-        // math is off by one and CSI M deletes the prompt row instead.
-        assertTrue("status delete must precede the ^C echo: " + out,
-                delete < echo);
-        assertTrue("status delete must precede the newline",
-                delete < newline);
+        assertTrue("newline must follow ^C", newline > echo);
+        // CSI M resets the cursor to column 1, so ^C and newline must run
+        // BEFORE the delete (otherwise ^C overwrites the prompt), and the
+        // delete must move up 2 rows (newline row + rendered status row),
+        // delete 1 row, and move back down 1 row below ": ab^C".
+        assertTrue("status delete must follow ^C and newline: " + out,
+                up > newline && delete > up && down > delete);
     }
 
     @Test
@@ -442,17 +444,21 @@ public class StatusLineTest {
 
     @Test
     public void testBufferRowMathExactFillAndWidePrompt() {
-        // Exact fill is a pending wrap: the cursor has not moved to the
-        // next row yet (2-col prompt + 8 chars = 10 columns on width 10).
+        // Buffer.printInsertedData emits an explicit pad+CR when a row fills
+        // to exact width, advancing the cursor onto row 1 (2-col prompt + 7
+        // chars = 9 cols on row 0; + 8th char = 10 cols -> row 1).
         Buffer exact = new Buffer(new org.aesh.readline.prompt.Prompt(": "));
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 7; i++) {
             exact.insert(ints -> {
             }, 'a' + i, 10);
         }
-        assertEquals("exact fill stays on the prompt row", 0, exact.cursorDisplayRow(10));
+        assertEquals("9 columns on width 10 stays on row 0", 0, exact.cursorDisplayRow(10));
+        exact.insert(ints -> {
+        }, 'h', 10);
+        assertEquals("exact fill (10 cols on width 10) advances to row 1", 1, exact.cursorDisplayRow(10));
         exact.insert(ints -> {
         }, 'z', 10);
-        assertEquals("the eleventh char wraps to row 1", 1, exact.cursorDisplayRow(10));
+        assertEquals("the eleventh col remains on row 1", 1, exact.cursorDisplayRow(10));
 
         // A prompt wider than the terminal wraps onto extra rows beyond
         // the explicit newline rows.

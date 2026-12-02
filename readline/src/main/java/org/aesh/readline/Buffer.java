@@ -316,10 +316,10 @@ public final class Buffer {
      * counting display rows.
      * <p>
      * A prompt wider than the terminal wraps onto extra rows beyond the
-     * explicit newline rows counted by {@code promptExtraLines}; a column
-     * that exactly fills the width is a pending wrap (the cursor has not
-     * moved to the next row yet); and masked input echoes one column per
-     * character regardless of the underlying code point's width.
+     * explicit newline rows counted by {@code promptExtraLines}; filling a
+     * row to exact width advances to the next row (matching the pad+CR
+     * emitted by {@link #printInsertedData}); and masked input echoes one
+     * column per character regardless of the underlying code point's width.
      */
     private int displayRowUpTo(int position, int width) {
         if (width <= 0)
@@ -342,9 +342,14 @@ public final class Buffer {
                 if (w > 0) {
                     if (col + w > width) {
                         row++;
+                        col = w;
+                    } else {
+                        col += w;
+                    }
+                    if (col == width) {
+                        row++;
                         col = 0;
                     }
-                    col += w;
                 }
             }
         }
