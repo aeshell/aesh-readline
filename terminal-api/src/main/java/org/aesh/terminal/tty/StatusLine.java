@@ -40,7 +40,7 @@ package org.aesh.terminal.tty;
  * buildStatus.close();
  * }</pre>
  */
-public interface StatusLine {
+public interface StatusLine extends AutoCloseable {
 
     /**
      * Update the message displayed on this status line.
@@ -66,6 +66,8 @@ public interface StatusLine {
      * <p>
      * After calling close(), the status line is no longer displayed and
      * cannot be reused. Calling setMessage() after close() has no effect.
+     * Close is idempotent.
      */
+    @Override
     void close();
 }

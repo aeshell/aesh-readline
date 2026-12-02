@@ -378,14 +378,16 @@ public abstract class AbstractConnection implements Connection {
             }
         }
         StatusLineImpl sl = new StatusLineImpl(priority, this);
-        lines.add(sl);
-        // Sort by priority (lowest first = top, highest last = bottom near prompt)
-        lines.sort((a, b) -> Integer.compare(a.priority, b.priority));
-        // Trigger a redraw if a printAbove handler is active
-        Consumer<String> handler = printAboveHandler;
-        if (handler != null) {
-            handler.accept("");
+        // add + sort under one lock so concurrent readers never observe an
+        // unsorted snapshot (CopyOnWriteArrayList keeps them safe, but the
+        // pair must be atomic).
+        synchronized (this) {
+            lines.add(sl);
+            // Sort by priority (lowest first = top, highest last = bottom near prompt)
+            lines.sort((a, b) -> Integer.compare(a.priority, b.priority));
         }
+        // No redraw here: the new line starts hidden (message == null) and
+        // setMessage() triggers the first render.
         return sl;
     }
 
@@ -433,7 +435,7 @@ public abstract class AbstractConnection implements Connection {
     private static class StatusLineImpl implements StatusLine {
         final int priority;
         volatile String message;
-        volatile boolean closed;
+        private final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
         private final AbstractConnection connection;
 
         StatusLineImpl(int priority, AbstractConnection connection) {
@@ -443,7 +445,7 @@ public abstract class AbstractConnection implements Connection {
 
         @Override
         public void setMessage(String message) {
-            if (!closed) {
+            if (!closed.get()) {
                 this.message = message;
                 connection.statusLineUpdated();
             }
@@ -456,8 +458,8 @@ public abstract class AbstractConnection implements Connection {
 
         @Override
         public void close() {
-            if (!closed) {
-                closed = true;
+            // Idempotent and race-free: exactly one closer removes the line.
+            if (closed.compareAndSet(false, true)) {
                 connection.removeStatusLine(this);
             }
         }

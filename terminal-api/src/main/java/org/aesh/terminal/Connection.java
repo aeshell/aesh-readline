@@ -388,8 +388,10 @@ public interface Connection extends Appendable, AutoCloseable {
         Consumer<String> handler = printAboveHandler();
         if (handler != null) {
             handler.accept(text);
-        } else {
-            // No readline active — just write directly
+        } else if (text != null && !text.isEmpty()) {
+            // No readline active — just write directly. Null and empty are
+            // no-ops, matching the active-session behavior instead of
+            // printing "null" or a blank line (#416).
             write(text + "\n");
         }
     }

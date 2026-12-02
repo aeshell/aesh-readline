@@ -298,6 +298,13 @@ public class Readline {
         private boolean graphemeClusterModeActive;
         private boolean synchronizedOutputSupported;
         private boolean shellIntegrationEnabled;
+        /**
+         * Status rows currently rendered above the prompt. printAboveImpl
+         * must move the cursor up over the rows that were RENDERED, not the
+         * rows about to be rendered, or every add/remove/rewrap corrupts the
+         * layout (#416).
+         */
+        private int renderedStatusRows;
 
         private AeshInputProcessor(
                 Connection conn,
@@ -341,6 +348,15 @@ public class Readline {
                 // Guard against closed connection (e.g. EOF/Ctrl+D closes the
                 // connection before finish() is called)
                 try {
+                    // Delete the rendered status rows so they do not stay
+                    // frozen in the scrollback above the next session's
+                    // prompt (#416). The accept-line path already deleted
+                    // them in parse(); this covers the signal paths where
+                    // the buffer is still intact and the cursor sits on
+                    // its row.
+                    deleteRenderedStatusRows(
+                            consoleBuffer.buffer().cursorDisplayRow(conn.size().getWidth())
+                                    + renderedStatusRows);
                     // End synchronized output BEFORE closing the connection.
                     // Leaving BSU active without ESU causes the terminal to
                     // buffer all output indefinitely.
@@ -376,6 +392,10 @@ public class Readline {
                 synchronized (Readline.this) {
                     paused = true;
                 }
+                // Snapshot the line-end row before the action runs: the
+                // accept-line action resets the buffer, so the row of the
+                // (still visible) submitted line is only knowable now.
+                int lineEndRow = consoleBuffer.buffer().endDisplayRow(conn.size().getWidth());
                 if (synchronizedOutputSupported)
                     conn.terminal().enableSynchronizedOutput();
                 action.accept(this);
@@ -389,6 +409,11 @@ public class Readline {
                 editMode.setPrevKey(event);
                 if (this.returnValue() != null) {
                     consoleBuffer.clearGhostText();
+                    // Delete the status rows before the line is submitted:
+                    // the cursor sits at the line end (accept-line moved it
+                    // there), and CSI M shifts the submitted line up into
+                    // the freed rows without rewriting it (#416).
+                    deleteRenderedStatusRows(lineEndRow + renderedStatusRows);
                     conn.stdoutHandler().accept(Config.CR);
                     if (shellIntegrationEnabled)
                         conn.terminal().writeCommandStart();
@@ -436,51 +461,58 @@ public class Readline {
 
             //we've made a backup of the current signal handler
             conn.setSignalHandler(signal -> {
-                if (signal != null) {
-                    switch (signal) {
-                        case INT:
-                            if (editMode.isInChainedAction()) {
-                                parse(Key.CTRL_C);
+                // Signals can arrive on the OS signal thread while the
+                // reader thread is mid-redraw; hold the readline lock so
+                // the interrupt cleanup cannot interleave with prompt or
+                // printAbove rendering (#416). All locks involved are
+                // re-entrant on the reader thread.
+                synchronized (Readline.this) {
+                    if (signal != null) {
+                        switch (signal) {
+                            case INT:
+                                if (editMode.isInChainedAction()) {
+                                    parse(Key.CTRL_C);
+                                    break;
+                                } else {
+                                    if (attributes.getLocalFlag(Attributes.LocalFlag.ECHOCTL)) {
+                                        conn.stdoutHandler().accept(new int[] { '^', 'C' });
+                                    }
+                                    if (!flags.containsKey(ReadlineFlag.NO_PROMPT_REDRAW_ON_INTR)) {
+                                        conn.stdoutHandler().accept(Config.CR);
+                                    }
+                                }
+                                // User's signal handler runs first so that
+                                // sub-command mode and other stateful handlers can
+                                // decide how to handle the interrupt before the
+                                // readline session ends. If the handler calls
+                                // conn.close(), the cleanup writes in finish()
+                                // will fail silently (logged at FINE level). (#251)
+                                if (prevSignalHandler != null) {
+                                    prevSignalHandler.accept(signal);
+                                }
+                                finish("");
                                 break;
-                            } else {
-                                if (attributes.getLocalFlag(Attributes.LocalFlag.ECHOCTL)) {
-                                    conn.stdoutHandler().accept(new int[] { '^', 'C' });
+                            case CONT:
+                                conn.enterRawMode();
+                                // Re-enable Mode 2027 since terminal modes are lost during suspension
+                                if (graphemeClusterModeActive) {
+                                    conn.terminal().enableGraphemeClusterMode();
                                 }
-                                if (!flags.containsKey(ReadlineFlag.NO_PROMPT_REDRAW_ON_INTR)) {
-                                    conn.stdoutHandler().accept(Config.CR);
-                                }
-                            }
-                            // User's signal handler runs first so that
-                            // sub-command mode and other stateful handlers can
-                            // decide how to handle the interrupt before the
-                            // readline session ends. If the handler calls
-                            // conn.close(), the cleanup writes in finish()
-                            // will fail silently (logged at FINE level). (#251)
-                            if (prevSignalHandler != null) {
-                                prevSignalHandler.accept(signal);
-                            }
-                            finish("");
-                            break;
-                        case CONT:
-                            conn.enterRawMode();
-                            // Re-enable Mode 2027 since terminal modes are lost during suspension
-                            if (graphemeClusterModeActive) {
-                                conn.terminal().enableGraphemeClusterMode();
-                            }
-                            //just call resize since it will redraw the buffer and set size
-                            resize(conn.size());
-                            break;
-                        case EOF:
-                            parse(Key.CTRL_D);
-                            //if inputHandler is null we send a signal to the previous handler)
-                            /*
-                             * if (prevSignalHandler != null) {
-                             * prevSignalHandler.accept(signal);
-                             * }
-                             */
-                            break;
-                        default:
-                            break;
+                                //just call resize since it will redraw the buffer and set size
+                                resize(conn.size());
+                                break;
+                            case EOF:
+                                parse(Key.CTRL_D);
+                                //if inputHandler is null we send a signal to the previous handler)
+                                /*
+                                 * if (prevSignalHandler != null) {
+                                 * prevSignalHandler.accept(signal);
+                                 * }
+                                 */
+                                break;
+                            default:
+                                break;
+                        }
                     }
                 }
             });
@@ -522,8 +554,9 @@ public class Readline {
             if (synchronizedOutputSupported)
                 conn.terminal().enableSynchronizedOutput();
             // Render status lines before the prompt
+            java.util.List<String> statusMessages = java.util.Collections.emptyList();
             if (conn instanceof AbstractConnection) {
-                java.util.List<String> statusMessages = ((AbstractConnection) conn).getStatusMessages();
+                statusMessages = ((AbstractConnection) conn).getStatusMessages();
                 if (!statusMessages.isEmpty()) {
                     StringBuilder statusSb = new StringBuilder();
                     for (String msg : statusMessages) {
@@ -532,6 +565,7 @@ public class Readline {
                     conn.write(statusSb.toString());
                 }
             }
+            renderedStatusRows = statusDisplayRows(conn.size().getWidth(), statusMessages);
             consoleBuffer.drawLine();
             consoleBuffer.renderRightPrompt();
             if (synchronizedOutputSupported)
@@ -569,18 +603,31 @@ public class Readline {
         /**
          * Print text above the prompt and redraw status lines + prompt.
          * Must be called while holding the Readline.this lock.
+         * <p>
+         * The cursor moves up over the status rows that were previously
+         * RENDERED (tracked in {@link #renderedStatusRows}), not the rows
+         * about to be rendered: adding, removing, or re-wrapping status
+         * lines changes the row count, and moving by the new count erases
+         * output above the prompt or orphans old rows (#416). A null or
+         * empty text re-renders the status block only; when nothing was
+         * rendered and nothing is requested, this is a no-op.
          *
          * @param text the text to print above, or empty/null for status-only redraw
          */
         private void printAboveImpl(String text) {
+            if (Readline.this.inputProcessor != AeshInputProcessor.this) {
+                // This session already finished (or was replaced); a racing
+                // printAbove captured the handler before finish() cleared it.
+                return;
+            }
             java.util.List<String> statusMessages = java.util.Collections.emptyList();
             if (conn instanceof AbstractConnection) {
                 statusMessages = ((AbstractConnection) conn).getStatusMessages();
             }
             boolean hasText = text != null && !text.isEmpty();
-            boolean hasStatus = !statusMessages.isEmpty();
+            int newStatusRows = statusDisplayRows(conn.size().getWidth(), statusMessages);
 
-            if (!hasText && !hasStatus) {
+            if (!hasText && statusMessages.isEmpty() && renderedStatusRows == 0) {
                 return;
             }
 
@@ -590,20 +637,14 @@ public class Readline {
             // Cursor display row (includes extra prompt lines for multi-line prompts)
             int cursorRow = buf.cursorDisplayRow(width);
 
-            // Status line rows (accounting for line wrapping and ANSI codes)
-            int statusRows = 0;
-            for (String msg : statusMessages) {
-                int msgLen = Parser.stripAwayAnsiCodes(msg).length();
-                statusRows += Math.max(1, (msgLen + width - 1) / width);
-            }
-
             // Wrap in synchronized output to prevent flicker
             if (synchronizedOutputSupported)
                 conn.terminal().enableSynchronizedOutput();
 
-            // 1. Move cursor to the top of the status+prompt area and erase
+            // 1. Move cursor to the top of the RENDERED status+prompt area
+            //    and erase down, so shrinking/removal clears old rows too.
             StringBuilder sb = new StringBuilder();
-            int rowsUp = cursorRow + statusRows;
+            int rowsUp = cursorRow + renderedStatusRows;
             if (rowsUp > 0) {
                 sb.append("\033[").append(rowsUp).append('A');
             }
@@ -625,28 +666,97 @@ public class Readline {
 
             conn.write(sb.toString());
 
-            // 4. Redraw prompt + buffer
+            // 4. Redraw prompt + buffer (and restore any ghost text)
             consoleBuffer.clearGhostText();
             consoleBuffer.drawLineForceDisplay();
             consoleBuffer.renderRightPrompt();
+            showGhostTextIfApplicable();
+
+            renderedStatusRows = newStatusRows;
 
             if (synchronizedOutputSupported)
                 conn.terminal().disableSynchronizedOutput();
         }
 
+        /**
+         * Display rows occupied by the status messages: wide characters
+         * count display columns (not UTF-16 units) and embedded newlines
+         * start a new row; each logical line wraps at the terminal width
+         * and occupies at least one row.
+         *
+         * @param width the terminal width in columns
+         * @param messages the status messages, ANSI-stripped here
+         * @return the number of rendered rows
+         */
+        private int statusDisplayRows(int width, java.util.List<String> messages) {
+            if (width <= 0) {
+                return messages.size();
+            }
+            int rows = 0;
+            for (String msg : messages) {
+                String plain = Parser.stripAwayAnsiCodes(msg);
+                int lineCols = 0;
+                for (int i = 0, n = plain.length(); i < n;) {
+                    int cp = plain.codePointAt(i);
+                    i += Character.charCount(cp);
+                    if (cp == '\n') {
+                        rows += Math.max(1, (lineCols + width - 1) / width);
+                        lineCols = 0;
+                    } else {
+                        int w = org.aesh.terminal.utils.WcWidth.width(cp);
+                        if (w > 0) {
+                            lineCols += w;
+                        }
+                    }
+                }
+                rows += Math.max(1, (lineCols + width - 1) / width);
+            }
+            return rows;
+        }
+
+        /**
+         * Erase the rendered status rows with delete-line (CSI M): the rows
+         * at the status top are deleted and everything below — including
+         * the submitted prompt+line — shifts up unchanged, so finished
+         * sessions leave the same scrollback as the no-status-line path
+         * without any reprint (#416).
+         * Must be called while holding the Readline.this lock.
+         *
+         * @param rowsUp rows from the cursor's row up to the status top
+         */
+        private void deleteRenderedStatusRows(int rowsUp) {
+            if (renderedStatusRows == 0) {
+                return;
+            }
+            StringBuilder sb = new StringBuilder();
+            if (rowsUp > 0) {
+                sb.append("\033[").append(rowsUp).append('A');
+            }
+            sb.append("\033[").append(renderedStatusRows).append('M');
+            conn.write(sb.toString());
+            renderedStatusRows = 0;
+        }
+
         private void resize(Size size) {
-            //redraw the buffer when we resize
-            if (synchronizedOutputSupported)
-                conn.terminal().enableSynchronizedOutput();
-            if (inputProcessor.consoleBuffer.buffer().length() > 0) {
-                int[] buffer = inputProcessor.buffer().buffer().multiLine();
-                inputProcessor.consoleBuffer.setSize(size);
-                inputProcessor.consoleBuffer.replace(buffer);
-            } else
-                inputProcessor.consoleBuffer.setSize(size);
-            inputProcessor.consoleBuffer.renderRightPrompt();
-            if (synchronizedOutputSupported)
-                conn.terminal().disableSynchronizedOutput();
+            // WINCH thread: hold the readline lock so an async printAbove or
+            // a signal redraw cannot interleave with this redraw (#416).
+            synchronized (Readline.this) {
+                //redraw the buffer when we resize
+                if (synchronizedOutputSupported)
+                    conn.terminal().enableSynchronizedOutput();
+                if (inputProcessor.consoleBuffer.buffer().length() > 0) {
+                    int[] buffer = inputProcessor.buffer().buffer().multiLine();
+                    inputProcessor.consoleBuffer.setSize(size);
+                    inputProcessor.consoleBuffer.replace(buffer);
+                } else
+                    inputProcessor.consoleBuffer.setSize(size);
+                inputProcessor.consoleBuffer.renderRightPrompt();
+                if (synchronizedOutputSupported)
+                    conn.terminal().disableSynchronizedOutput();
+                // Status rows may re-wrap at the new width; re-render them
+                // above the redrawn prompt (no-op without status lines).
+                printAboveImpl(null);
+            }
         }
 
         @Override

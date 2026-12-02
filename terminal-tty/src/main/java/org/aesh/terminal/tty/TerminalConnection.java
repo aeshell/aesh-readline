@@ -735,7 +735,8 @@ public class TerminalConnection extends AbstractConnection {
         java.util.function.Consumer<String> handler = printAboveHandler();
         if (handler != null) {
             handler.accept(text);
-        } else {
+        } else if (text != null && !text.isEmpty()) {
+            // Match the active-session contract: null/empty print nothing.
             write(text + "\n");
         }
     }

@@ -287,15 +287,78 @@ public final class Buffer {
     /**
      * Returns the display row of the cursor, including extra prompt lines.
      * Row 0 is the first prompt line.
+     * <p>
+     * Walks the prompt's last line and the buffer up to the cursor counting
+     * DISPLAY columns: wide characters occupy two columns and a newline
+     * starts a new row, so CJK/emoji input and multi-line buffers compute
+     * the same row the terminal actually displays (#416).
      *
      * @param width the terminal width
      * @return the cursor's display row
      */
     int cursorDisplayRow(int width) {
+        return displayRowUpTo(cursor, width);
+    }
+
+    /**
+     * Returns the display row of the buffer's end position — where the
+     * cursor lands after accept-line moves it to the end.
+     *
+     * @param width the terminal width
+     * @return the end-of-line display row
+     */
+    int endDisplayRow(int width) {
+        return displayRowUpTo(size, width);
+    }
+
+    /**
+     * Walks the prompt's last line and the buffer up to {@code position}
+     * counting display rows.
+     */
+    private int displayRowUpTo(int position, int width) {
         if (width <= 0)
             return promptExtraLines;
-        int cursorChars = cursor + promptLength();
-        return (cursorChars / width) + promptExtraLines;
+        int row = promptExtraLines;
+        int col = promptLastLineColumns();
+        for (int i = 0; i < position; i++) {
+            int cp = line[i];
+            if (cp == '\n') {
+                row++;
+                col = 0;
+            } else {
+                int w = WcWidth.width(cp);
+                if (w > 0) {
+                    col += w;
+                    if (col > width) {
+                        row++;
+                        col = w;
+                    }
+                }
+            }
+        }
+        return row;
+    }
+
+    /**
+     * Display columns occupied by the prompt's last line: a multi-line
+     * prompt's earlier lines belong to the extra rows counted by
+     * {@code promptExtraLines}.
+     */
+    private int promptLastLineColumns() {
+        if (disablePrompt)
+            return 0;
+        int col = 0;
+        for (int cp : prompt.getPromptCharacters()) {
+            if (cp == '\n') {
+                col = 0;
+            } else {
+                int w = WcWidth.width(cp);
+                if (w > 0) {
+                    col += w;
+                }
+            }
+        }
+        return col;
     }
 
     /**
