@@ -220,6 +220,60 @@ public final class WinConsoleNative {
         }
     }
 
+    // CreateFileW lives in its own holder so a failed lookup can't affect
+    // the console handles above.
+    private static final class CreateFile {
+        static final MethodHandle CREATE_FILE_W = init();
+
+        private static MethodHandle init() {
+            if (!System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) {
+                return null;
+            }
+            try {
+                Linker linker = Linker.nativeLinker();
+                SymbolLookup kernel32 = SymbolLookup.libraryLookup("kernel32", Arena.global());
+                return lookup(linker, kernel32, "CreateFileW",
+                        FunctionDescriptor.of(ValueLayout.ADDRESS,
+                                ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                                ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                                ValueLayout.ADDRESS));
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+    }
+
+    private static final int GENERIC_READ = 0x80000000;
+    private static final int GENERIC_WRITE = 0x40000000;
+    private static final int FILE_SHARE_READ = 0x00000001;
+    private static final int FILE_SHARE_WRITE = 0x00000002;
+    private static final int OPEN_EXISTING = 3;
+
+    /**
+     * Opens the console screen buffer ({@code CONOUT$}) independently of the
+     * standard handles. Lets a console application draw on the console when
+     * its standard output is redirected, e.g. captured by a launcher script.
+     *
+     * @return the console output handle, or {@link #INVALID_HANDLE} when no
+     *         console is attached
+     */
+    public static long openConsoleOutput() {
+        MethodHandle createFile = CreateFile.CREATE_FILE_W;
+        if (createFile == null) {
+            return INVALID_HANDLE;
+        }
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment name = arena.allocateFrom("CONOUT$", java.nio.charset.StandardCharsets.UTF_16LE);
+            MemorySegment handle = (MemorySegment) createFile.invokeExact(name,
+                    GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    MemorySegment.NULL, OPEN_EXISTING, 0, MemorySegment.NULL);
+            long addr = handle.address();
+            return (addr == 0L || addr == -1L) ? INVALID_HANDLE : addr;
+        } catch (Throwable t) {
+            return INVALID_HANDLE;
+        }
+    }
+
     public static int getConsoleMode(long handle) {
         if (GET_CONSOLE_MODE == null) {
             return -1;

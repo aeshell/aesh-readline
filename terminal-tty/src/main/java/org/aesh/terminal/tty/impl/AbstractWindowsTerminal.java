@@ -60,7 +60,7 @@ abstract class AbstractWindowsTerminal extends AbstractTerminal {
         // Lazy holder — avoids calling WinConsoleNative in static init,
         // which would fail in GraalVM native-image at build time.
         private static final class OutputHandle {
-            static final long CONSOLE = WinConsoleNative.getStdHandle(WinConsoleNative.STD_OUTPUT_HANDLE);
+            static final long CONSOLE = ConsoleOutputHandle.get();
         }
 
         @Override

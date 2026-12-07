@@ -53,6 +53,19 @@ public final class WinConsoleNative {
     }
 
     /**
+     * Opens the console screen buffer ({@code CONOUT$}) independently of the
+     * standard handles. Lets a console application draw on the console when
+     * its standard output is redirected, e.g. captured by a launcher script.
+     *
+     * @return the console output handle, or {@link #INVALID_HANDLE} when no
+     *         console is attached
+     */
+    public static long openConsoleOutput() {
+        WinConsoleNativeJni.ensureLoaded();
+        return WinConsoleNativeJni.openConsoleOutput();
+    }
+
+    /**
      * Returns the current console mode for the given handle.
      *
      * @param handle the console handle
