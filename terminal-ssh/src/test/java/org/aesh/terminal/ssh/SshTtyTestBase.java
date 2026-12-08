@@ -58,7 +58,9 @@ public class SshTtyTestBase extends TtyTestBase {
         }
         bootstrap = new NettySshTtyBootstrap()
                 .host("localhost")
-                .port(port);
+                .port(port)
+                .setPasswordAuthenticator(
+                        (username, password, session) -> "user".equals(username) && "password".equals(password));
         try {
             bootstrap.start(onConnect).get(10, TimeUnit.SECONDS);
         } catch (Exception e) {

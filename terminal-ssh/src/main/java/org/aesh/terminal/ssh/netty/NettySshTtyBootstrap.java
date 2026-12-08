@@ -41,6 +41,14 @@ import io.netty.channel.nio.NioEventLoopGroup;
 
 /**
  * Bootstrap class for starting an SSH TTY server using Netty.
+ * <p>
+ * Authentication is fail-safe by default: no authenticator is configured
+ * out of the box and {@link #start} refuses to bring up a server that
+ * would accept every password. Configure at least one of
+ * {@link #setPasswordAuthenticator} or {@link #setPublicKeyAuthenticator}
+ * before starting. To reproduce the accept-every-password behavior of
+ * earlier versions on a trusted network, opt in explicitly with
+ * {@code setPasswordAuthenticator((user, password, session) -> true)}.
  *
  * @author <a href="mailto:julien@julienviet.com">Julien Viet</a>
  */
@@ -59,6 +67,9 @@ public class NettySshTtyBootstrap {
     /**
      * Creates a new NettySshTtyBootstrap with default settings.
      * Defaults to localhost:5000 with UTF-8 charset.
+     * <p>
+     * No authenticator is configured by default; {@link #start} fails
+     * until one is set.
      */
     public NettySshTtyBootstrap() {
         this.host = "localhost";
@@ -67,7 +78,6 @@ public class NettySshTtyBootstrap {
         this.parentGroup = new NioEventLoopGroup(1);
         this.childGroup = new NioEventLoopGroup();
         this.keyPairProvider = new SimpleGeneratorHostKeyProvider(new File("hostkey.ser").toPath());
-        this.passwordAuthenticator = (username, password, session) -> true;
     }
 
     /**
@@ -136,6 +146,11 @@ public class NettySshTtyBootstrap {
 
     /**
      * Sets the password authenticator for SSH connections.
+     * <p>
+     * When set, the server offers the {@code password} and
+     * {@code keyboard-interactive} userauth methods (the latter delegates
+     * to this authenticator). When {@code null} — the default — neither
+     * method is offered.
      *
      * @param passwordAuthenticator the authenticator to validate username/password
      * @return this bootstrap for method chaining
@@ -147,6 +162,11 @@ public class NettySshTtyBootstrap {
 
     /**
      * Sets the public key authenticator for SSH connections.
+     * <p>
+     * When {@code null} — the default — the {@code publickey} userauth
+     * method is not offered at all, including Apache SSHD's built-in
+     * default that would consult {@code ~/.ssh/authorized_keys} of the
+     * JVM user.
      *
      * @param publicKeyAuthenticator the authenticator to validate public keys
      * @return this bootstrap for method chaining
@@ -158,6 +178,9 @@ public class NettySshTtyBootstrap {
 
     /**
      * Starts the SSH server asynchronously.
+     * <p>
+     * The future completes exceptionally when no authenticator is
+     * configured.
      *
      * @param handler the connection handler for new SSH sessions
      * @return a CompletableFuture that completes when the server has started
@@ -221,17 +244,40 @@ public class NettySshTtyBootstrap {
 
     /**
      * Starts the SSH server with a callback for completion notification.
+     * <p>
+     * Fails without binding a port when no authenticator is configured:
+     * at least one of {@link #setPasswordAuthenticator} or
+     * {@link #setPublicKeyAuthenticator} must be called first.
      *
      * @param factory the connection handler factory for new SSH sessions
      * @param doneHandler callback invoked with null on success, or the exception on failure
      */
     public void start(Consumer<Connection> factory, Consumer<Throwable> doneHandler) {
+        if (passwordAuthenticator == null && publicKeyAuthenticator == null) {
+            doneHandler.accept(new IllegalStateException(
+                    "No SSH authenticator configured: call setPasswordAuthenticator(...) and/or "
+                            + "setPublicKeyAuthenticator(...) before start(). Password authentication "
+                            + "is no longer enabled by default"));
+            return;
+        }
         server = SshServer.setUpDefaultServer();
         server.setIoServiceFactoryFactory(new NettyIoServiceFactoryFactory(childGroup));
         server.setPort(port);
         server.setHost(host);
         server.setKeyPairProvider(keyPairProvider);
-        server.setPasswordAuthenticator(passwordAuthenticator);
+        if (passwordAuthenticator != null) {
+            server.setPasswordAuthenticator(passwordAuthenticator);
+        } else {
+            // setUpDefaultServer() pre-installs a keyboard-interactive
+            // authenticator that delegates to the password authenticator;
+            // with none configured it would still advertise the
+            // keyboard-interactive userauth method, so clear it.
+            server.setKeyboardInteractiveAuthenticator(null);
+        }
+        // Unconditional: setUpDefaultServer() pre-installs a default
+        // authorized-keys authenticator consulting ~/.ssh/authorized_keys
+        // of the JVM user; an explicit null keeps a password-only server
+        // from silently trusting those keys.
         server.setPublickeyAuthenticator(publicKeyAuthenticator);
         server.setShellFactory(channelSession -> new TtyCommand(charset, factory));
         try {
@@ -241,6 +287,21 @@ public class NettySshTtyBootstrap {
             return;
         }
         doneHandler.accept(null);
+    }
+
+    /**
+     * The underlying server created by the last
+     * {@link #start(Consumer, Consumer)} call: {@code null} when start()
+     * was never called or bailed out before creating the server (no
+     * authenticator configured). The field is assigned before the server
+     * binds, so a failed bind still leaves it non-null. Package-private
+     * test seam for asserting how configured authenticators translate
+     * into advertised userauth methods.
+     *
+     * @return the server, or null
+     */
+    SshServer getServer() {
+        return server;
     }
 
     /**
@@ -272,6 +333,12 @@ public class NettySshTtyBootstrap {
             }
             doneHandler.accept(null);
         } else {
+            // start() was never called or bailed out before creating the
+            // server, but the event loop groups have existed since
+            // construction — release them so a declined start does not
+            // leak their selectors. stop() is terminal either way.
+            childGroup.shutdownGracefully(0, 5, java.util.concurrent.TimeUnit.SECONDS);
+            parentGroup.shutdownGracefully(0, 5, java.util.concurrent.TimeUnit.SECONDS);
             doneHandler.accept(new IllegalStateException("Server not started"));
         }
     }

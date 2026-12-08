@@ -28,7 +28,9 @@ public class SSHTtyCommandTest {
         int port = TestBase.findAvailablePort();
         NettySshTtyBootstrap bootstrap = new NettySshTtyBootstrap()
                 .port(port)
-                .host("localhost");
+                .host("localhost")
+                .setPasswordAuthenticator(
+                        (username, password, session) -> "user".equals(username) && "password".equals(password));
 
         bootstrap.start(new ShellExample()).get(10, TimeUnit.SECONDS);
 
