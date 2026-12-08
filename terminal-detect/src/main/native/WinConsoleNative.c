@@ -47,6 +47,29 @@ JNIEXPORT jlong JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_getS
 
 /*
  * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Method:    openConsoleOutput
+ *
+ * Opens the active console screen buffer (CONOUT$) independently of the
+ * standard handles, so a console app whose stdout is redirected (e.g. a
+ * launcher capturing it) can still draw on the console (#420). Returns
+ * -1 when no console is attached.
+ */
+JNIEXPORT jlong JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_openConsoleOutput
+  (JNIEnv *env, jclass cls)
+{
+#ifdef _WIN32
+    HANDLE h = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE || h == NULL)
+        return -1L;
+    return (jlong)(intptr_t)h;
+#else
+    return -1L;
+#endif
+}
+
+/*
+ * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
  * Method:    getConsoleMode
  * Returns:   the console mode flags, or -1 on error/invalid handle
  */

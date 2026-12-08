@@ -53,6 +53,27 @@ public final class WinConsoleNative {
     }
 
     /**
+     * Opens the console screen buffer ({@code CONOUT$}) independently of
+     * the standard handles, so a console application whose standard output
+     * is redirected (for example a launcher script capturing it) can still
+     * draw on the console. This is the Windows counterpart of writing to
+     * the tty device behind stdin on POSIX (#420).
+     *
+     * @return the console output handle, or {@link #INVALID_HANDLE} when
+     *         no console is attached or the bridge cannot answer
+     */
+    public static long openConsoleOutput() {
+        try {
+            WinConsoleNativeJni.ensureLoaded();
+            return WinConsoleNativeJni.openConsoleOutput();
+        } catch (UnsatisfiedLinkError e) {
+            // A DLL without this symbol (older builds) must not break the
+            // terminal: decline to the caller's stdout fallback.
+            return INVALID_HANDLE;
+        }
+    }
+
+    /**
      * Returns the current console mode for the given handle.
      *
      * @param handle the console handle

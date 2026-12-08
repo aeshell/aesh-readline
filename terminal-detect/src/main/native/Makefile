@@ -8,7 +8,10 @@
 #
 # Required: JAVA_HOME must point to a JDK with include/jni.h
 
-CC ?= x86_64-w64-mingw32-gcc
+# Plain assignment, not ?=: make predefines CC=cc, and ?= will not override
+# a built-in default, silently picking the host compiler (which then fails
+# on the win32/jni_md.h shim's __declspec). Command-line CC= still wins.
+CC = x86_64-w64-mingw32-gcc
 # NOTE: --noexecstack is an ELF-only option and fails on the PE linker.
 # --nxcompat is the Windows equivalent (marks the DLL DEP-compatible).
 NXCOMPAT ?= -Wl,--nxcompat

@@ -97,6 +97,24 @@ public class WinConsoleNativeFfmRegistrationTest {
                     + "reachability-metadata.json",
                     handle.get(null));
         }
+        // CreateFileW lives in its own holder so a failed lookup cannot
+        // null the console handles above (#420): probe it separately.
+        Class<?> createFile;
+        try {
+            createFile = Class.forName(WIN_CONSOLE_NATIVE + "$CreateFile");
+        } catch (ClassNotFoundException | LinkageError e) {
+            fail("WinConsoleNative overlay lost the CreateFile holder:"
+                    + " keep the overlay and reflect-config in sync");
+            return;
+        }
+        Field createFileW = createFile.getDeclaredField("CREATE_FILE_W");
+        createFileW.setAccessible(true);
+        assertNotNull("WinConsoleNative$CreateFile.CREATE_FILE_W is null:"
+                + " the CreateFileW downcall descriptor is not registered for"
+                + " native-image. Add its shape to"
+                + " META-INF/native-image/org.aesh/terminal-detect/"
+                + "reachability-metadata.json (#420)",
+                createFileW.get(null));
     }
 
     private static boolean isNativeAccessEnabled(Class<?> clazz) {

@@ -41,7 +41,8 @@ public class WinSysTerminal extends AbstractWindowsTerminal {
     // which would fail on non-Windows or in GraalVM native-image at build time (#218).
     private static final class Handles {
         static final long INPUT = WinConsoleNative.getStdHandle(WinConsoleNative.STD_INPUT_HANDLE);
-        static final long OUTPUT = WinConsoleNative.getStdHandle(WinConsoleNative.STD_OUTPUT_HANDLE);
+        // CONOUT$ when stdout is redirected but a console is attached (#420)
+        static final long OUTPUT = ConsoleOutputHandle.get();
     }
 
     // Windows key modifier constants

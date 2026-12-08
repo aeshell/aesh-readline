@@ -2,74 +2,206 @@
   {
     "name": "org.aesh.terminal.detect.FfmProbeTransport",
     "methods": [
-      { "name": "<init>", "parameterTypes": [] },
-      { "name": "isNativeAccessEnabled", "parameterTypes": [] },
-      { "name": "isAvailable", "parameterTypes": [] },
-      { "name": "open", "parameterTypes": [] }
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      },
+      {
+        "name": "isNativeAccessEnabled",
+        "parameterTypes": []
+      },
+      {
+        "name": "isAvailable",
+        "parameterTypes": []
+      },
+      {
+        "name": "open",
+        "parameterTypes": []
+      }
     ]
   },
   {
     "name": "org.aesh.terminal.detect.FfmPosix",
     "fields": [
-      { "name": "O_RDONLY" },
-      { "name": "TIOCGWINSZ" },
-      { "name": "WINSIZE_SIZE" },
-      { "name": "WINSIZE_ROW_OFFSET" },
-      { "name": "WINSIZE_COL_OFFSET" }
+      {
+        "name": "O_RDONLY"
+      },
+      {
+        "name": "TIOCGWINSZ"
+      },
+      {
+        "name": "WINSIZE_SIZE"
+      },
+      {
+        "name": "WINSIZE_ROW_OFFSET"
+      },
+      {
+        "name": "WINSIZE_COL_OFFSET"
+      }
     ],
     "methods": [
-      { "name": "isNativeAccessEnabled", "parameterTypes": [] },
-      { "name": "open", "parameterTypes": ["java.lang.String", "int", "java.lang.foreign.Arena"] },
-      { "name": "close", "parameterTypes": ["int"] },
-      { "name": "read", "parameterTypes": ["int", "java.lang.foreign.MemorySegment", "long"] },
-      { "name": "write", "parameterTypes": ["int", "java.lang.foreign.MemorySegment", "long"] },
-      { "name": "tcgetattr", "parameterTypes": ["int", "java.lang.foreign.MemorySegment"] },
-      { "name": "tcsetattr", "parameterTypes": ["int", "int", "java.lang.foreign.MemorySegment"] },
-      { "name": "ioctl", "parameterTypes": ["int", "long", "java.lang.foreign.MemorySegment"] }
+      {
+        "name": "isNativeAccessEnabled",
+        "parameterTypes": []
+      },
+      {
+        "name": "open",
+        "parameterTypes": [
+          "java.lang.String",
+          "int",
+          "java.lang.foreign.Arena"
+        ]
+      },
+      {
+        "name": "close",
+        "parameterTypes": [
+          "int"
+        ]
+      },
+      {
+        "name": "read",
+        "parameterTypes": [
+          "int",
+          "java.lang.foreign.MemorySegment",
+          "long"
+        ]
+      },
+      {
+        "name": "write",
+        "parameterTypes": [
+          "int",
+          "java.lang.foreign.MemorySegment",
+          "long"
+        ]
+      },
+      {
+        "name": "tcgetattr",
+        "parameterTypes": [
+          "int",
+          "java.lang.foreign.MemorySegment"
+        ]
+      },
+      {
+        "name": "tcsetattr",
+        "parameterTypes": [
+          "int",
+          "int",
+          "java.lang.foreign.MemorySegment"
+        ]
+      },
+      {
+        "name": "ioctl",
+        "parameterTypes": [
+          "int",
+          "long",
+          "java.lang.foreign.MemorySegment"
+        ]
+      }
     ]
   },
   {
     "name": "org.aesh.terminal.detect.FfmTerminalSize",
     "methods": [
-      { "name": "query", "parameterTypes": [] }
+      {
+        "name": "query",
+        "parameterTypes": []
+      }
     ]
   },
   {
     "name": "java.lang.foreign.Arena",
     "methods": [
-      { "name": "allocate", "parameterTypes": ["long", "long"] }
+      {
+        "name": "allocate",
+        "parameterTypes": [
+          "long",
+          "long"
+        ]
+      }
     ]
   },
   {
     "name": "org.aesh.terminal.detect.Win32ProbeTransport",
     "methods": [
-      { "name": "<init>", "parameterTypes": [] },
-      { "name": "isNativeAccessEnabled", "parameterTypes": [] },
-      { "name": "isAvailable", "parameterTypes": [] },
-      { "name": "open", "parameterTypes": [] }
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      },
+      {
+        "name": "isNativeAccessEnabled",
+        "parameterTypes": []
+      },
+      {
+        "name": "isAvailable",
+        "parameterTypes": []
+      },
+      {
+        "name": "open",
+        "parameterTypes": []
+      }
     ]
   },
   {
     "name": "org.aesh.terminal.detect.Win32Probe",
     "methods": [
-      { "name": "getStdHandle", "parameterTypes": ["int"] },
-      { "name": "getConsoleMode", "parameterTypes": ["long"] }
+      {
+        "name": "getStdHandle",
+        "parameterTypes": [
+          "int"
+        ]
+      },
+      {
+        "name": "getConsoleMode",
+        "parameterTypes": [
+          "long"
+        ]
+      }
     ]
   },
   {
     "name": "org.aesh.terminal.tty.impl.WinConsoleNative",
     "fields": [
-      { "name": "GET_STD_HANDLE" },
-      { "name": "GET_CONSOLE_MODE" },
-      { "name": "SET_CONSOLE_MODE" },
-      { "name": "GET_CONSOLE_OUTPUT_CP" },
-      { "name": "GET_CONSOLE_SCREEN_BUFFER_INFO" },
-      { "name": "READ_CONSOLE_INPUT_W" },
-      { "name": "WRITE_CONSOLE_W" },
-      { "name": "WAIT_FOR_SINGLE_OBJECT" },
-      { "name": "GET_NUMBER_OF_CONSOLE_INPUT_EVENTS" },
-      { "name": "ALLOC_CONSOLE" },
-      { "name": "FREE_CONSOLE" }
+      {
+        "name": "GET_STD_HANDLE"
+      },
+      {
+        "name": "GET_CONSOLE_MODE"
+      },
+      {
+        "name": "SET_CONSOLE_MODE"
+      },
+      {
+        "name": "GET_CONSOLE_OUTPUT_CP"
+      },
+      {
+        "name": "GET_CONSOLE_SCREEN_BUFFER_INFO"
+      },
+      {
+        "name": "READ_CONSOLE_INPUT_W"
+      },
+      {
+        "name": "WRITE_CONSOLE_W"
+      },
+      {
+        "name": "WAIT_FOR_SINGLE_OBJECT"
+      },
+      {
+        "name": "GET_NUMBER_OF_CONSOLE_INPUT_EVENTS"
+      },
+      {
+        "name": "ALLOC_CONSOLE"
+      },
+      {
+        "name": "FREE_CONSOLE"
+      }
+    ]
+  },
+  {
+    "name": "org.aesh.terminal.tty.impl.WinConsoleNative$CreateFile",
+    "fields": [
+      {
+        "name": "CREATE_FILE_W"
+      }
     ]
   }
 ]

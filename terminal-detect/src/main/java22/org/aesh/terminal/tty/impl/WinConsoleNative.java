@@ -130,6 +130,11 @@ public final class WinConsoleNative {
      * Initialize all kernel32 downcall handles. Any entry stays null on
      * non-Windows or if FFM init fails partway (Wine, missing native access,
      * minimal containers). Never throws — callers check for null at invocation.
+     * <p>
+     * {@code CreateFileW} deliberately lives in its own lazy holder
+     * ({@link CreateFile}): it is only needed on the redirected-stdout
+     * path (#420), and a failed lookup here must not null the handles
+     * the whole bridge depends on.
      */
     private static MethodHandle[] initHandles() {
         MethodHandle getStdHandle = null;
@@ -217,6 +222,67 @@ public final class WinConsoleNative {
             return (addr == 0L || addr == -1L) ? INVALID_HANDLE : addr;
         } catch (Throwable t) {
             throw new RuntimeException("GetStdHandle failed", t);
+        }
+    }
+
+    // CreateFileW access rights and creation disposition for CONOUT$.
+    private static final int GENERIC_READ = 0x80000000;
+    private static final int GENERIC_WRITE = 0x40000000;
+    private static final int FILE_SHARE_READ = 0x00000001;
+    private static final int FILE_SHARE_WRITE = 0x00000002;
+    private static final int OPEN_EXISTING = 3;
+
+    /**
+     * CreateFileW in its own lazy holder: a failed lookup must not affect
+     * the console handles above (#420), and the reflective registration
+     * guard pins its presence the same way.
+     */
+    private static final class CreateFile {
+        static final MethodHandle CREATE_FILE_W = init();
+
+        private static MethodHandle init() {
+            if (!System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) {
+                return null;
+            }
+            try {
+                Linker linker = Linker.nativeLinker();
+                SymbolLookup kernel32 = SymbolLookup.libraryLookup("kernel32", Arena.global());
+                return lookup(linker, kernel32, "CreateFileW",
+                        FunctionDescriptor.of(ValueLayout.ADDRESS,
+                                ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                                ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                                ValueLayout.ADDRESS));
+            } catch (Throwable t) {
+                // Wine, minimal containers, or missing native access —
+                // openConsoleOutput() declines to INVALID_HANDLE.
+                return null;
+            }
+        }
+    }
+
+    /**
+     * Opens the console screen buffer ({@code CONOUT$}) independently of
+     * the standard handles, so a console application whose standard output
+     * is redirected (for example a launcher script capturing it) can still
+     * draw on the console (#420).
+     *
+     * @return the console output handle, or {@link #INVALID_HANDLE} when
+     *         no console is attached or the bridge cannot answer
+     */
+    public static long openConsoleOutput() {
+        MethodHandle createFile = CreateFile.CREATE_FILE_W;
+        if (createFile == null) {
+            return INVALID_HANDLE;
+        }
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment name = arena.allocateFrom("CONOUT$", java.nio.charset.StandardCharsets.UTF_16LE);
+            MemorySegment handle = (MemorySegment) createFile.invokeExact(name,
+                    GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    MemorySegment.NULL, OPEN_EXISTING, 0, MemorySegment.NULL);
+            long addr = handle.address();
+            return (addr == 0L || addr == -1L) ? INVALID_HANDLE : addr;
+        } catch (Throwable t) {
+            return INVALID_HANDLE;
         }
     }
 

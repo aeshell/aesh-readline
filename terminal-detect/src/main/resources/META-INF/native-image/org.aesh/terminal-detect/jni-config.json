@@ -3,6 +3,7 @@
     "name": "org.aesh.terminal.tty.impl.WinConsoleNativeJni",
     "methods": [
       { "name": "getStdHandle", "parameterTypes": ["int"] },
+      { "name": "openConsoleOutput", "parameterTypes": [] },
       { "name": "getConsoleMode", "parameterTypes": ["long"] },
       { "name": "setConsoleMode", "parameterTypes": ["long", "int"] },
       { "name": "getConsoleOutputCP", "parameterTypes": [] },

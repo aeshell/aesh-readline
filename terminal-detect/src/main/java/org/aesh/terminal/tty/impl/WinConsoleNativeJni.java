@@ -38,6 +38,8 @@ final class WinConsoleNativeJni {
 
     static native long getStdHandle(int nStdHandle);
 
+    static native long openConsoleOutput();
+
     static native int getConsoleMode(long handle);
 
     static native boolean setConsoleMode(long handle, int mode);

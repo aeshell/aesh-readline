@@ -57,6 +57,7 @@ public class ArtifactVerificationTest {
     private static final String[] HOLDERS = {
             "org.aesh.terminal.detect.FfmPosix$Handles",
             "org.aesh.terminal.detect.Win32Probe$Handles",
+            "org.aesh.terminal.tty.impl.WinConsoleNative$CreateFile",
     };
 
     /**
@@ -160,6 +161,8 @@ public class ArtifactVerificationTest {
                 + "FfmPosix$Handles (#368)", content.contains("FfmPosix$Handles"));
         assertTrue("native-image.properties must contain --initialize-at-run-time for "
                 + "Win32Probe$Handles (#368)", content.contains("Win32Probe$Handles"));
+        assertTrue("native-image.properties must contain --initialize-at-run-time for "
+                + "WinConsoleNative$CreateFile (#420)", content.contains("WinConsoleNative$CreateFile"));
     }
 
     @Test
@@ -279,6 +282,30 @@ public class ArtifactVerificationTest {
                 content.contains("org.aesh.terminal.tty.impl.WinConsoleNativeJni"));
         assertFalse("jni-config.json must not register native methods on the facade (#342)",
                 content.contains("\"name\": \"org.aesh.terminal.tty.impl.WinConsoleNative\""));
+        assertTrue("jni-config.json must register the CONOUT$ binding (#420)",
+                content.contains("\"openConsoleOutput\""));
+    }
+
+    @Test
+    public void testReachabilityMetadataRegistersCreateFileW() throws Exception {
+        File configFile = new File("target/classes/META-INF/native-image/org.aesh/terminal-detect/reachability-metadata.json");
+        if (!configFile.isFile()) {
+            return;
+        }
+        // The CreateFileW descriptor: void* return, seven parameters
+        // (void*, jint, jint, void*, jint, jint, void*). Whitespace-
+        // normalized matching pins the whole shape while staying robust
+        // against JSON reformatting; matching one token would not.
+        String content = readFileContent(configFile);
+        assertNotNull("Could not read reachability-metadata.json", content);
+        String normalized = content.replaceAll("\\s+", "");
+        assertTrue("reachability-metadata.json must carry the CreateFileW downcall "
+                + "shape (void* return, void*,jint,jint,void*,jint,jint,void* params): "
+                + "without it the CONOUT$ fallback is unregistered in the native "
+                + "image and redirected-stdout Windows terminals draw into the "
+                + "redirect target again (#420)",
+                normalized.contains(
+                        "{\"returnType\":\"void*\",\"parameterTypes\":[\"void*\",\"jint\",\"jint\",\"void*\",\"jint\",\"jint\",\"void*\"]}"));
     }
 
     @Test
