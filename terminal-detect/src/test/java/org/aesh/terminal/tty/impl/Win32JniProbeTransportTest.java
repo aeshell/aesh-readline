@@ -84,13 +84,18 @@ public class Win32JniProbeTransportTest {
 
     @Test
     public void testUnavailableWithoutShippedBinary() {
-        withProperties(spoofed("Windows 11", "aarch64"), new Runnable() {
+        withProperties(spoofed("Windows 11", "riscv64"), new Runnable() {
             @Override
             public void run() {
                 assertFalse(new Win32JniProbeTransport().isAvailable());
             }
         });
     }
+
+    // Note: aarch64 availability cannot be asserted here — isAvailable()
+    // calls into the native bridge (getStdHandle/getConsoleMode), which
+    // cannot load off-Windows. The aarch64 arch mapping itself is pinned
+    // in WinConsoleNativeJniTest's support matrix.
 
     @Test
     public void testOpenDeclinesWithoutConsole() {

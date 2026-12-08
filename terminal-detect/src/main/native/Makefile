@@ -1,7 +1,16 @@
 # Makefile for building aesh-console.dll (Windows JNI library)
 #
-# Cross-compile from Linux:
+# Cross-compile from Linux (x86_64):
 #   make JAVA_HOME=/path/to/jdk
+#
+# Cross-compile from Linux (aarch64): Debian's mingw-w64 has no aarch64
+# target; use the llvm-mingw toolchain, either installed locally or via
+# its container image:
+#   podman run --rm -v "$PWD:/src:Z" \
+#     -v "/path/to/jdk/include:/jdk-include:Z" \
+#     mstorsjo/llvm-mingw:latest /bin/bash -c \
+#     "cd /src && make CC=aarch64-w64-mingw32-clang ARCH=aarch64 \
+#      JNI_INCLUDE=-I/jdk-include && make install ARCH=aarch64"
 #
 # Native compile on Windows with MinGW-w64:
 #   make CC=gcc JAVA_HOME=C:/path/to/jdk

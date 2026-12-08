@@ -74,8 +74,9 @@ public class WinConsoleNativeJniTest {
         String[][] cases = {
                 { "amd64", "true" },
                 { "x86_64", "true" },
-                { "aarch64", "false" },
+                { "aarch64", "true" },
                 { "x86", "false" },
+                { "riscv64", "false" },
         };
         for (int i = 0; i < cases.length; i++) {
             final String arch = cases[i][0];
@@ -120,7 +121,7 @@ public class WinConsoleNativeJniTest {
     public void testMissingBinaryForArchFailsBeforeLoading() {
         Map<String, String> spoof = new HashMap<String, String>();
         spoof.put("os.name", "Windows 11");
-        spoof.put("os.arch", "aarch64");
+        spoof.put("os.arch", "riscv64");
         withProperties(spoof, new Runnable() {
             @Override
             public void run() {
@@ -132,8 +133,26 @@ public class WinConsoleNativeJniTest {
                     fail("expected UnsatisfiedLinkError for the missing binary");
                 } catch (UnsatisfiedLinkError e) {
                     assertTrue("arch gate must fire before any loader use, got: " + e.getMessage(),
-                            e.getMessage() != null && e.getMessage().contains("aarch64"));
+                            e.getMessage() != null && e.getMessage().contains("riscv64"));
                 }
+            }
+        });
+    }
+
+    @Test
+    public void testAarch64HasAShippedBinary() {
+        // ARM64 Windows JVMs report os.arch=aarch64; a DLL ships for that
+        // arch (#420 follow-up), so the arch gate must pass and loading
+        // proceed to the actual library load (which fails on non-Windows
+        // hosts with a load error, not the arch gate).
+        Map<String, String> spoof = new HashMap<String, String>();
+        spoof.put("os.name", "Windows 11");
+        spoof.put("os.arch", "aarch64");
+        withProperties(spoof, new Runnable() {
+            @Override
+            public void run() {
+                assertTrue("aarch64 must map to a shipped binary directory",
+                        WinConsoleNativeJni.isSupported());
             }
         });
     }

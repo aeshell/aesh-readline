@@ -131,6 +131,9 @@ final class WinConsoleNativeJni {
         if ("amd64".equals(arch) || "x86_64".equals(arch)) {
             return "windows-x86_64";
         }
+        if ("aarch64".equals(arch)) {
+            return "windows-aarch64";
+        }
         return null;
     }
 

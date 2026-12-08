@@ -266,6 +266,26 @@ public class WinConsoleNativeTest {
     // process did not allocate would discard its output.
 
     @Test
+    public void testOpenConsoleOutputBindingPresent() {
+        // Stale-DLL gate for the CONOUT$ binding (#420): a DLL predating
+        // it throws UnsatisfiedLinkError from the facade. On headless CI
+        // there is no console, so the call returns INVALID_HANDLE — the
+        // binding is proven either way.
+        try {
+            long handle = WinConsoleNative.openConsoleOutput();
+            if (hasConsole()) {
+                assertTrue("CONOUT$ must open when a console is attached",
+                        handle != WinConsoleNative.INVALID_HANDLE);
+            }
+        } catch (UnsatisfiedLinkError e) {
+            throw new AssertionError(
+                    "aesh-console.dll predates the openConsoleOutput binding; "
+                            + "rebuild with -Pnative-windows or -Pcross-windows",
+                    e);
+        }
+    }
+
+    @Test
     public void testAllocFreeConsoleBindingsPresent() {
         boolean allocated;
         try {
