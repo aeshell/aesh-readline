@@ -271,7 +271,7 @@ public class ArtifactVerificationTest {
 
     @Test
     public void testJniConfigNamesJniBridge() {
-        File configFile = new File("target/classes/META-INF/native-image/org.aesh.terminal-detect/jni-config.json");
+        File configFile = new File("target/classes/META-INF/native-image/org.aesh/terminal-detect/jni-config.json");
         if (!configFile.isFile()) {
             return;
         }
