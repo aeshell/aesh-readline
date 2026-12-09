@@ -382,7 +382,19 @@ public abstract class TelnetHandlerTest extends TelnetTestBase {
         assertTrue("Timed out waiting for latch", latch.await(10, java.util.concurrent.TimeUnit.SECONDS));
         Reader reader = new InputStreamReader(client.client.getInputStream());
         char[] hello = new char[5];
-        int num = reader.read(hello);
+        // read(char[]) may return short: the five bytes arrive in whatever
+        // segments the wire delivers, so read boundedly until the whole
+        // greeting is in (flaky on loaded CI runners, same as the spy
+        // stream below).
+        int num = 0;
+        long readDeadline = System.currentTimeMillis() + 10_000;
+        while (num < hello.length && System.currentTimeMillis() < readDeadline) {
+            int read = reader.read(hello, num, hello.length - num);
+            if (read == -1) {
+                break;
+            }
+            num += read;
+        }
         assertEquals(5, num);
         assertEquals("hello", new String(hello));
         // The spy stream captures bytes asynchronously: negotiation bytes may
