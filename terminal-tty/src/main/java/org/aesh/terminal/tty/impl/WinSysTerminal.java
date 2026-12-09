@@ -99,12 +99,24 @@ public class WinSysTerminal extends AbstractWindowsTerminal {
         // Pass false: VT output mode is enabled below, AFTER super() has saved
         // the original output mode. Enabling it here would corrupt the save.
         super(false, System.out, name, nativeSignals, signalHandler);
-        enableVTOutput();
-        // Transport selection depends only on having a real console, not on
-        // VTP success: WriteConsoleW renders text correctly with or without
-        // VT interpretation, while the Encoder byte path depends on the
-        // console output codepage matching the JVM charset.
-        setConsumeCP(isOutputConsoleValid());
+        try {
+            enableVTOutput();
+            // Transport selection depends only on having a real console, not on
+            // VTP success: WriteConsoleW renders text correctly with or without
+            // VT interpretation, while the Encoder byte path depends on the
+            // console output codepage matching the JVM charset.
+            setConsumeCP(isOutputConsoleValid());
+        } catch (RuntimeException | Error e) {
+            // super() claimed the live slot, registered the shutdown hook and
+            // saved the console modes: release them without ever starting the
+            // pump before the failure escapes the constructor.
+            close();
+            throw e;
+        }
+        // Last step of construction, after the field initializers above ran:
+        // starting the pump any earlier let it read a pre-queued key event
+        // against null inputCharset/pendingSurrogate (#424).
+        startPump();
     }
 
     /**
@@ -147,6 +159,23 @@ public class WinSysTerminal extends AbstractWindowsTerminal {
      */
     static boolean isConsoleModeValid(int mode) {
         return mode != -1;
+    }
+
+    /**
+     * Reads one raw console input event record, or {@code null} when none is
+     * available (no console attached, read failure is logged by the caller).
+     * Separated as a protected seam so headless tests can drive the real
+     * {@link #readConsoleInput()} translation — including the inputCharset
+     * and pendingSurrogate wiring (#424) — on the real pump thread without
+     * a Windows console.
+     *
+     * @return the event record, or null
+     */
+    protected int[] readRawConsoleInputEvent() {
+        if (Handles.INPUT == WinConsoleNative.INVALID_HANDLE) {
+            return null;
+        }
+        return WinConsoleNative.readConsoleInputEvent(Handles.INPUT);
     }
 
     protected int getConsoleOutputCP() {
@@ -192,12 +221,9 @@ public class WinSysTerminal extends AbstractWindowsTerminal {
     }
 
     protected byte[] readConsoleInput() {
-        if (Handles.INPUT == WinConsoleNative.INVALID_HANDLE) {
-            return new byte[0];
-        }
         int[] event;
         try {
-            event = WinConsoleNative.readConsoleInputEvent(Handles.INPUT);
+            event = readRawConsoleInputEvent();
         } catch (Exception e) {
             logger().log(Level.INFO, "read Windows terminal input error: ", e);
             return new byte[0];

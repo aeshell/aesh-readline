@@ -113,6 +113,8 @@ abstract class AbstractWindowsTerminal extends AbstractTerminal {
 
     private volatile boolean closing;
     private final AtomicBoolean closed = new AtomicBoolean();
+    /** Guards against a second startPump() call; the pump starts at most once. */
+    private final AtomicBoolean pumpStarted = new AtomicBoolean();
     /**
      * Bound (ms) for waiting out the input pump in close(). The pump wakes
      * from its native wait within one poll interval, so this is a backstop
@@ -176,12 +178,30 @@ abstract class AbstractWindowsTerminal extends AbstractTerminal {
             originalOutputMode = getOutputConsoleMode();
             pump = new Thread(this::pump, "WindowsStreamPump");
             pump.setDaemon(true);
-            pump.start();
             closer = this::close;
             ShutdownHooks.add(closer);
         } catch (IOException | RuntimeException | Error e) {
             LIVE.compareAndSet(this, null);
             throw e;
+        }
+    }
+
+    /**
+     * Starts the input pump. Must be called by the subclass constructor as
+     * its last step, after every field initializer and mode change ran.
+     * <p>
+     * Starting the pump from this class's constructor publishes {@code this}
+     * before the subclass is constructed: a pre-queued console key event
+     * (keys typed before the terminal existed stay in the input buffer)
+     * then reached key translation with null {@code inputCharset} and
+     * {@code pendingSurrogate} fields, killing the pump with an NPE and
+     * leaving the terminal deaf (#424). {@link Thread#start()} establishes
+     * a happens-before edge, so a pump started here only observes fully
+     * constructed terminals. Idempotent and declined after close().
+     */
+    protected final void startPump() {
+        if (!closed.get() && pumpStarted.compareAndSet(false, true)) {
+            pump.start();
         }
     }
 

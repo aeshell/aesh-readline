@@ -99,6 +99,9 @@ public class AbstractWindowsTerminalTest {
             CONSTRUCTED = true;
             this.currentMode = INIT_MODE;
             this.outputMode = INIT_OUTPUT_MODE;
+            // No startPump() here: the flag-matrix tests need no input pump,
+            // and close() on a never-started pump is exercised for free (#424).
+            // ScriptedPumpTerminal starts its own.
         }
 
         private static boolean setInitModes(int mode, int outputMode) {
@@ -446,6 +449,19 @@ public class AbstractWindowsTerminalTest {
         }
     }
 
+    @Test
+    public void testCloseWithoutStartedPumpCleansUp() throws IOException {
+        // #424 moved pump startup into startPump(); closing a terminal whose
+        // pump was never started must be clean — interrupt/join on a
+        // never-started thread are no-ops — and must release the live slot.
+        StubWindowsTerminal term = new StubWindowsTerminal(0);
+        term.close();
+        assertTrue("pump was never started", !term.pump.isAlive());
+        // The slot is free: the next terminal constructs.
+        StubWindowsTerminal next = new StubWindowsTerminal(0);
+        next.close();
+    }
+
     // ==================== single live instance guard (#289) ====================
 
     @Test
@@ -465,6 +481,25 @@ public class AbstractWindowsTerminalTest {
         }
         // The slot is reusable after close — sequential use still works.
         StubWindowsTerminal second = new StubWindowsTerminal(0);
+        second.close();
+    }
+
+    @Test
+    public void testSecondLiveTerminalRejectedAndSlotReusableScripted() throws IOException {
+        // Same guard with a running pump: the construction order differs
+        // (pump starts from the scripted subclass, #424), the guard must not.
+        ScriptedPumpTerminal first = new ScriptedPumpTerminal();
+        try {
+            try {
+                new ScriptedPumpTerminal();
+                fail("Second live Windows terminal must be rejected");
+            } catch (IOException expected) {
+                // expected: single live instance guard
+            }
+        } finally {
+            first.close();
+        }
+        ScriptedPumpTerminal second = new ScriptedPumpTerminal();
         second.close();
     }
 
@@ -514,6 +549,9 @@ public class AbstractWindowsTerminalTest {
 
         ScriptedPumpTerminal() throws IOException {
             super(ENABLE_WINDOW_INPUT);
+            // Pump starts here — after all construction — so the scripted
+            // wait/read seams below are live from the first iteration (#424).
+            startPump();
         }
 
         @Override

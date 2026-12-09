@@ -19,11 +19,13 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.function.Function;
 
 import org.aesh.terminal.tty.Capability;
@@ -565,6 +567,213 @@ public class WinSysTerminalTest {
         } finally {
             TestableWinSysTerminal.consoleValid = true;
             term.close();
+        }
+    }
+
+    // ==================== pump start race (#424) ====================
+
+    /**
+     * Scriptable WinSysTerminal for the #424 pump race: every native
+     * touchpoint is overridden, but the real {@code pump()} loop and the
+     * real {@code readConsoleInput()} translation — including the
+     * {@code inputCharset} and {@code pendingSurrogate} wiring — run as in
+     * production, on the real pump thread.
+     * <p>
+     * The event queue is static because it must be populated BEFORE
+     * construction: the whole point of the race is that a pre-queued key
+     * event (typed while no terminal existed) may be read the moment the
+     * pump starts. Same pattern as {@code StubWindowsTerminal}'s static
+     * {@code INIT_MODE}.
+     */
+    private static class ScriptedWinSysTerminal extends WinSysTerminal {
+
+        static final ConcurrentLinkedDeque<int[]> EVENTS = new ConcurrentLinkedDeque<>();
+        static volatile boolean throwInVt;
+        static volatile ScriptedWinSysTerminal lastFailed;
+        /**
+         * Sampled inside enableVTOutput() — after super() returned but
+         * before startPump() — to prove the abstract constructor no longer
+         * starts the pump (#424). No initializer on purpose: field
+         * initializers run after the whole constructor chain, so one here
+         * would overwrite the sampled value.
+         */
+        volatile boolean pumpAliveBeforeStartPump;
+
+        ScriptedWinSysTerminal() throws IOException {
+            super("pump-race", false, SignalHandlers.SIG_DFL);
+        }
+
+        @Override
+        protected boolean enableVTOutput() {
+            pumpAliveBeforeStartPump = pump.isAlive();
+            if (throwInVt) {
+                lastFailed = this;
+                throw new IllegalStateException("vt setup failed");
+            }
+            return true;
+        }
+
+        @Override
+        protected boolean isOutputConsoleValid() {
+            return true;
+        }
+
+        @Override
+        protected int getConsoleMode() {
+            return 0;
+        }
+
+        @Override
+        protected void setConsoleMode(int mode) {
+        }
+
+        @Override
+        protected int getOutputConsoleMode() {
+            return 0;
+        }
+
+        @Override
+        protected void setOutputConsoleMode(int mode) {
+        }
+
+        @Override
+        protected int getConsoleOutputCP() {
+            return 65001;
+        }
+
+        @Override
+        protected long inputHandle() {
+            return 1L;
+        }
+
+        @Override
+        protected int waitForInput(long handle, int timeoutMs) {
+            return EVENTS.isEmpty() ? WinConsoleNative.WAIT_TIMEOUT : WinConsoleNative.WAIT_OBJECT_0;
+        }
+
+        @Override
+        protected int pendingInputEvents(long handle) {
+            return 0;
+        }
+
+        @Override
+        protected int[] readRawConsoleInputEvent() {
+            return EVENTS.poll();
+        }
+
+        @Override
+        public org.aesh.terminal.tty.Size getSize() {
+            return new org.aesh.terminal.tty.Size(80, 24);
+        }
+    }
+
+    /** A KEY_EVENT record: {KEY_EVENT, keyDown, repeat, vKeyCode, unicodeChar, ctrlState}. */
+    private static int[] keyDown(char unicodeChar) {
+        return new int[] { KEY_EVENT, 1, 1, 0, unicodeChar, 0 };
+    }
+
+    @Test
+    public void testPumpSurvivesPreQueuedInputAfterFullConstruction() throws Exception {
+        // #424: keys typed before the terminal exists stay in the console
+        // input buffer, so the pump can read one the moment it starts. The
+        // pump must only observe the terminal after its field initializers
+        // (inputCharset, pendingSurrogate) ran, or translation dies with an
+        // NPE and all later input is lost.
+        char high = Character.highSurrogate(0x1D11E);
+        char low = Character.lowSurrogate(0x1D11E);
+        ScriptedWinSysTerminal.EVENTS.clear();
+        ScriptedWinSysTerminal.EVENTS.add(keyDown('a'));
+        ScriptedWinSysTerminal.EVENTS.add(keyDown(high));
+        ScriptedWinSysTerminal.EVENTS.add(keyDown(low));
+        ScriptedWinSysTerminal.EVENTS.add(keyDown('q'));
+        ScriptedWinSysTerminal term = new ScriptedWinSysTerminal();
+        try {
+            assertFalse("the pump must not be running before construction "
+                    + "completes (#424)", term.pumpAliveBeforeStartPump);
+            // Both NPE candidates are exercised: plain keys hit
+            // getBytes(inputCharset), the pair hits pendingSurrogate.
+            String expected = "a" + new String(Character.toChars(0x1D11E)) + "q";
+            byte[] expectedBytes = expected.getBytes(Charset.defaultCharset());
+            long deadline = System.currentTimeMillis() + 10_000;
+            while (term.input().available() < expectedBytes.length
+                    && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10);
+            }
+            assertTrue("pre-queued input must arrive (dead pump? #424), got "
+                    + term.input().available() + " of " + expectedBytes.length + " bytes",
+                    term.input().available() >= expectedBytes.length);
+            byte[] actual = new byte[expectedBytes.length];
+            for (int off = 0; off < actual.length;) {
+                int read = term.input().read(actual, off, actual.length - off);
+                assertTrue("read must not hit EOF", read >= 0);
+                off += read;
+            }
+            assertArrayEquals("pre-queued keys must translate through the "
+                    + "constructed terminal", expectedBytes, actual);
+            assertTrue("pump must stay alive after consuming pre-queued input",
+                    term.pump.isAlive());
+        } finally {
+            term.close();
+            ScriptedWinSysTerminal.EVENTS.clear();
+        }
+    }
+
+    @Test
+    public void testFollowUpKeyArrivesAfterPreQueuedDrain() throws Exception {
+        // The #424 symptom is input dying after the race: even when the
+        // pre-queued keys drain, a key arriving later must still be read.
+        ScriptedWinSysTerminal.EVENTS.clear();
+        ScriptedWinSysTerminal.EVENTS.add(keyDown('a'));
+        ScriptedWinSysTerminal term = new ScriptedWinSysTerminal();
+        try {
+            long deadline = System.currentTimeMillis() + 10_000;
+            while (term.input().available() < 1 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10);
+            }
+            // The queue is empty now: the pump idles in its wait. A key
+            // arriving later must wake the same path.
+            ScriptedWinSysTerminal.EVENTS.add(keyDown('z'));
+            deadline = System.currentTimeMillis() + 10_000;
+            boolean sawZ = false;
+            while (!sawZ && System.currentTimeMillis() < deadline) {
+                while (term.input().available() > 0) {
+                    sawZ = sawZ || term.input().read() == 'z';
+                }
+                Thread.sleep(10);
+            }
+            assertTrue("a key typed after startup must reach the terminal", sawZ);
+            assertTrue(term.pump.isAlive());
+        } finally {
+            term.close();
+            ScriptedWinSysTerminal.EVENTS.clear();
+        }
+    }
+
+    @Test
+    public void testConstructorFailureReleasesSlotWithoutStartingPump() throws Exception {
+        // When post-super() setup throws, the constructor must release the
+        // live slot (and the shutdown hook) without ever starting the pump.
+        ScriptedWinSysTerminal.EVENTS.clear();
+        ScriptedWinSysTerminal.throwInVt = true;
+        try {
+            try {
+                new ScriptedWinSysTerminal();
+                fail("construction must fail when VT setup throws");
+            } catch (IllegalStateException expected) {
+            }
+            assertTrue("failed construction must not start the pump",
+                    !ScriptedWinSysTerminal.lastFailed.pump.isAlive());
+        } finally {
+            ScriptedWinSysTerminal.throwInVt = false;
+            ScriptedWinSysTerminal.lastFailed = null;
+        }
+        // The single live slot is free again: a replacement constructs.
+        ScriptedWinSysTerminal replacement = new ScriptedWinSysTerminal();
+        try {
+            assertTrue("replacement pump must run", replacement.pump.isAlive());
+        } finally {
+            replacement.close();
+            ScriptedWinSysTerminal.EVENTS.clear();
         }
     }
 }
