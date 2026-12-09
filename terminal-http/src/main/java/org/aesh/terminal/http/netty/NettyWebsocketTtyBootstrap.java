@@ -19,8 +19,15 @@
  */
 package org.aesh.terminal.http.netty;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.aesh.terminal.Connection;
 
@@ -32,16 +39,27 @@ import io.netty.channel.group.ChannelGroup;
 import io.netty.channel.group.DefaultChannelGroup;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
+import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.logging.LogLevel;
 import io.netty.handler.logging.LoggingHandler;
+import io.netty.handler.ssl.SslContext;
 import io.netty.util.concurrent.ImmediateEventExecutor;
 
 /**
  * Convenience class for quickly starting a Netty Tty server.
+ * <p>
+ * The server is open by design as a zero-config development terminal: the
+ * default bind is loopback-only and no request filtering is configured. Two
+ * opt-in hooks harden it for wider exposure: {@link #setUpgradeGuard} runs
+ * before static file serving and WebSocket upgrades alike (failing closed
+ * with 401), and {@link #setSslContext} terminates TLS on the same port.
+ * Binding a non-loopback interface without a guard logs a loud warning.
  *
  * @author <a href="mailto:julien@julienviet.com">Julien Viet</a>
  */
 public class NettyWebsocketTtyBootstrap {
+
+    private static final Logger LOGGER = Logger.getLogger(NettyWebsocketTtyBootstrap.class.getName());
 
     private static final String DEFAULT_RESOURCE_PATH = "/org/aesh/terminal/http";
 
@@ -50,6 +68,8 @@ public class NettyWebsocketTtyBootstrap {
     private int port;
     private String resourcePath;
     private boolean serveStaticFiles;
+    private SslContext sslContext;
+    private BiPredicate<SocketAddress, FullHttpRequest> upgradeGuard;
     private Channel channel;
     private EventLoopGroup group;
 
@@ -148,6 +168,74 @@ public class NettyWebsocketTtyBootstrap {
     }
 
     /**
+     * Sets a guard evaluated before serving any HTTP request on this server:
+     * static files and WebSocket upgrades alike. A request is only served
+     * when the guard returns {@code true}; a rejected request — or a guard
+     * that throws — is answered with 401 and never reaches the terminal.
+     * <p>
+     * The guard runs on the server's event loop and must be fast and
+     * non-blocking. Typical checks are bearer tokens or {@code Origin}
+     * allowlists (which defend against cross-site WebSocket hijacking from
+     * a browser). Note that browsers send no custom headers on a WebSocket
+     * upgrade and no {@code Origin} on a plain page load, so token guards
+     * are usually combined with a {@code /ws?token=...} query string, and
+     * {@code Origin}-based guards should inspect the {@code Upgrade} header
+     * when static files are served.
+     *
+     * @param upgradeGuard the request guard, or null to remove a previously set guard
+     * @return this bootstrap instance for method chaining
+     */
+    public NettyWebsocketTtyBootstrap setUpgradeGuard(Predicate<FullHttpRequest> upgradeGuard) {
+        if (upgradeGuard == null) {
+            this.upgradeGuard = null;
+        } else {
+            this.upgradeGuard = (address, request) -> upgradeGuard.test(request);
+        }
+        return this;
+    }
+
+    /**
+     * Variant of {@link #setUpgradeGuard(Predicate)} that also receives the
+     * TCP peer address of the request, enabling source-IP filtering. It is
+     * named differently so that {@code setUpgradeGuard(null)} stays
+     * unambiguous.
+     *
+     * @param upgradeGuard the request guard taking the peer address and the request, or null to remove a previously set guard
+     * @return this bootstrap instance for method chaining
+     */
+    public NettyWebsocketTtyBootstrap setUpgradeGuardWithAddress(
+            BiPredicate<SocketAddress, FullHttpRequest> upgradeGuard) {
+        this.upgradeGuard = upgradeGuard;
+        return this;
+    }
+
+    /**
+     * Returns the SSL context used to terminate TLS, or null for plain HTTP.
+     *
+     * @return the SSL context, or null
+     */
+    public SslContext getSslContext() {
+        return sslContext;
+    }
+
+    /**
+     * Terminates TLS on the same port, serving the terminal page over HTTPS
+     * and the WebSocket over WSS. The static client already picks the
+     * secure scheme when loaded over HTTPS.
+     *
+     * @param sslContext a server SSL context, or null to disable TLS
+     * @return this bootstrap instance for method chaining
+     * @throws IllegalArgumentException when the context is not a server context
+     */
+    public NettyWebsocketTtyBootstrap setSslContext(SslContext sslContext) {
+        if (sslContext != null && !sslContext.isServer()) {
+            throw new IllegalArgumentException("SslContext must be a server context, see SslContextBuilder.forServer(...)");
+        }
+        this.sslContext = sslContext;
+        return this;
+    }
+
+    /**
      * Starts the server asynchronously with callback-based completion notification.
      *
      * @param handler the handler to invoke for each new connection
@@ -160,17 +248,44 @@ public class NettyWebsocketTtyBootstrap {
         b.group(group)
                 .channel(NioServerSocketChannel.class)
                 .handler(new LoggingHandler(LogLevel.INFO))
-                .childHandler(new TtyServerInitializer(channelGroup, handler, resourcePath, serveStaticFiles));
+                .childHandler(new TtyServerInitializer(channelGroup, handler, resourcePath, serveStaticFiles,
+                        upgradeGuard, sslContext));
 
+        final boolean guarded = upgradeGuard != null;
         ChannelFuture f = b.bind(host, port);
         f.addListener(abc -> {
             if (abc.isSuccess()) {
                 channel = f.channel();
+                warnIfExposed(channel, guarded);
                 doneHandler.accept(null);
             } else {
                 doneHandler.accept(abc.cause());
             }
         });
+    }
+
+    /**
+     * Makes a non-loopback bind without a guard visible: the terminal is a
+     * full shell, so silent wide exposure deserves a loud log line. The
+     * zero-config loopback default stays quiet.
+     */
+    private void warnIfExposed(Channel bound, boolean guarded) {
+        if (guarded) {
+            return;
+        }
+        SocketAddress local = bound.localAddress();
+        if (!(local instanceof InetSocketAddress)) {
+            return;
+        }
+        InetAddress address = ((InetSocketAddress) local).getAddress();
+        if (address != null && address.isLoopbackAddress()) {
+            return;
+        }
+        LOGGER.log(Level.WARNING,
+                "The WebSocket terminal is bound to {0}, a non-loopback address, without an upgrade guard; "
+                        + "any client that can reach this port gets full terminal access. "
+                        + "Configure setUpgradeGuard(...) to restrict access.",
+                local);
     }
 
     /**
