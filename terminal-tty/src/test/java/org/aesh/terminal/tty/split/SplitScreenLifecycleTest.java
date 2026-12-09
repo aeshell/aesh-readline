@@ -21,6 +21,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.nio.charset.Charset;
 import java.util.List;
 
 import org.aesh.terminal.tty.SplitScreen;
@@ -186,8 +187,15 @@ public class SplitScreenLifecycleTest {
             // Six CJK code points occupy 12 display columns; only five fit.
             split.topRegion().writeln(cjk(6));
             String out = stub.delta(mark);
+            // The connection encodes with the JVM default charset when the
+            // caller specified none (the windows-1252 CI leg), and the
+            // Encoder replaces unmappable characters - CJK becomes '?'
+            // there. Truncation counts display columns either way, so
+            // expect whatever one wide character renders to, five times.
+            Charset encoding = Charset.defaultCharset();
+            String renderedGlyph = new String(cjk(1).getBytes(encoding), encoding);
             assertEquals("exactly five wide characters fit the width",
-                    5, countOccurrences(out, String.valueOf((char) 0x4E00)));
+                    5, countOccurrences(out, renderedGlyph));
         } finally {
             conn.close();
         }
