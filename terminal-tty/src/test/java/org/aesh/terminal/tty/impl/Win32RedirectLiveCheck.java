@@ -15,7 +15,8 @@ package org.aesh.terminal.tty.impl;
 
 import java.nio.charset.StandardCharsets;
 
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.detect.win.WinConsoleNative;
+import org.aesh.terminal.tty.local.TerminalConnection;
 
 /**
  * Opt-in transport check for redirected Windows output.

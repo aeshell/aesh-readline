@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.aesh.readline.Readline;
 import org.aesh.readline.ReadlineBuilder;
 import org.aesh.terminal.tty.Signal;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 
 /**
  * Demonstrates Connection.printAbove() — printing text above the current

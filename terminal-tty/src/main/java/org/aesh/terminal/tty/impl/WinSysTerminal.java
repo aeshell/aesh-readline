@@ -27,6 +27,7 @@ import java.util.function.Function;
 import java.util.logging.Level;
 
 import org.aesh.terminal.Attributes;
+import org.aesh.terminal.detect.win.WinConsoleNative;
 import org.aesh.terminal.tty.Capability;
 import org.aesh.terminal.tty.MouseEvent;
 import org.aesh.terminal.tty.Signal;

@@ -33,7 +33,7 @@ import org.aesh.terminal.detect.ImageProtocol;
 import org.aesh.terminal.image.TerminalImage;
 import org.aesh.terminal.image.TerminalImageBuilder;
 import org.aesh.terminal.tty.Signal;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 import org.aesh.terminal.utils.ANSI;
 
 /**

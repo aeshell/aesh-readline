@@ -57,7 +57,7 @@
     ]
   },
   {
-    "name": "org.aesh.terminal.tty.impl.WinConsoleNative",
+    "name": "org.aesh.terminal.detect.win.WinConsoleNative",
     "fields": [
       { "name": "GET_STD_HANDLE" },
       { "name": "GET_CONSOLE_MODE" },
@@ -73,7 +73,7 @@
     ]
   },
   {
-    "name": "org.aesh.terminal.tty.impl.WinConsoleNative$CreateFile",
+    "name": "org.aesh.terminal.detect.win.WinConsoleNative$CreateFile",
     "fields": [
       { "name": "CREATE_FILE_W" }
     ]

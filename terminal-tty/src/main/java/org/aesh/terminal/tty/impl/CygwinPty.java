@@ -34,6 +34,7 @@ import java.util.logging.Logger;
 
 import org.aesh.terminal.Attributes;
 import org.aesh.terminal.detect.ProcessRunner;
+import org.aesh.terminal.detect.win.WinConsoleNative;
 import org.aesh.terminal.tty.Size;
 import org.aesh.terminal.utils.LoggerUtil;
 import org.aesh.terminal.utils.OSUtils;

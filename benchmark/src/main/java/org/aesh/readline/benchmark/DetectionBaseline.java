@@ -16,7 +16,7 @@ package org.aesh.readline.benchmark;
 import org.aesh.terminal.detect.TerminalCapabilities;
 import org.aesh.terminal.detect.TerminalDetection;
 import org.aesh.terminal.detect.TerminalTheme;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 
 /**
  * One operation in a fresh process. Print results only after timing; the

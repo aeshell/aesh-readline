@@ -22,7 +22,7 @@ package org.aesh.terminal.tty.example;
 import java.io.IOException;
 
 import org.aesh.terminal.ssh.ShellExample;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 
 /**
  * Runs the ShellExample directly on a local terminal using TerminalConnection.

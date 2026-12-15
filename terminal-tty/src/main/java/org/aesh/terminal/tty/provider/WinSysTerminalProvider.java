@@ -23,8 +23,8 @@ import java.io.IOException;
 
 import org.aesh.terminal.Terminal;
 import org.aesh.terminal.provider.TerminalProvider;
-import org.aesh.terminal.tty.TtyDetect;
 import org.aesh.terminal.tty.impl.WinSysTerminal;
+import org.aesh.terminal.tty.local.TtyDetect;
 import org.aesh.terminal.utils.PlatformContext;
 
 /**

@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 import org.aesh.terminal.Device;
 import org.aesh.terminal.detect.ModeSupport;
 import org.aesh.terminal.detect.TerminalCapabilities;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 import org.aesh.terminal.utils.ANSI;
 import org.aesh.terminal.utils.ANSIBuilder;
 import org.aesh.terminal.utils.TerminalEnvironment;

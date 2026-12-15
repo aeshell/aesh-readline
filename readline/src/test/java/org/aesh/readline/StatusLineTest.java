@@ -26,9 +26,9 @@ import org.aesh.terminal.Device;
 import org.aesh.terminal.EventDecoder;
 import org.aesh.terminal.Key;
 import org.aesh.terminal.tty.Capability;
-import org.aesh.terminal.tty.DeviceBuilder;
 import org.aesh.terminal.tty.Size;
 import org.aesh.terminal.tty.StatusLine;
+import org.aesh.terminal.tty.local.DeviceBuilder;
 import org.aesh.terminal.utils.Parser;
 import org.junit.Test;
 

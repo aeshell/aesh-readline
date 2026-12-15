@@ -165,9 +165,9 @@ profilers; see `benchmark/results/tty-isatty-cold-2026-11-17.md`.
 mvn clean package -Pbenchmark -pl benchmark -am -DskipTests
 # shell arm = wired TtyDetect; ffm arm = raw helper directly
 java --enable-native-access=ALL-UNNAMED -cp benchmark/target/benchmarks.jar \
-  org.aesh.terminal.tty.TtyStartupProbe shell
+  org.aesh.terminal.tty.local.TtyStartupProbe shell
 java --enable-native-access=ALL-UNNAMED -cp benchmark/target/benchmarks.jar \
-  org.aesh.terminal.tty.TtyStartupProbe ffm
+  org.aesh.terminal.tty.local.TtyStartupProbe ffm
 ```
 
 The Linker accounts for only part of the measured cold FFM cost here;

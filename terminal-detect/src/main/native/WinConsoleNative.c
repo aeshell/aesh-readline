@@ -1,5 +1,5 @@
 /*
- * JNI implementation for org.aesh.terminal.tty.impl.WinConsoleNative.
+ * JNI implementation for org.aesh.terminal.detect.win.WinConsoleNative.
  * Wraps Windows console API (Kernel32) functions.
  *
  * Cross-compile from Linux with MinGW-w64:
@@ -29,10 +29,10 @@ static int isValidHandle(jlong handle) {
 }
 
 /*
- * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Class:     org_aesh_terminal_detect_win_WinConsoleNative
  * Method:    getStdHandle
  */
-JNIEXPORT jlong JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_getStdHandle
+JNIEXPORT jlong JNICALL Java_org_aesh_terminal_detect_win_WinConsoleNativeJni_getStdHandle
   (JNIEnv *env, jclass cls, jint nStdHandle)
 {
 #ifdef _WIN32
@@ -46,7 +46,7 @@ JNIEXPORT jlong JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_getS
 }
 
 /*
- * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Class:     org_aesh_terminal_detect_win_WinConsoleNative
  * Method:    openConsoleOutput
  *
  * Opens the active console screen buffer (CONOUT$) independently of the
@@ -54,7 +54,7 @@ JNIEXPORT jlong JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_getS
  * launcher capturing it) can still draw on the console (#420). Returns
  * -1 when no console is attached.
  */
-JNIEXPORT jlong JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_openConsoleOutput
+JNIEXPORT jlong JNICALL Java_org_aesh_terminal_detect_win_WinConsoleNativeJni_openConsoleOutput
   (JNIEnv *env, jclass cls)
 {
 #ifdef _WIN32
@@ -69,11 +69,11 @@ JNIEXPORT jlong JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_open
 }
 
 /*
- * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Class:     org_aesh_terminal_detect_win_WinConsoleNative
  * Method:    getConsoleMode
  * Returns:   the console mode flags, or -1 on error/invalid handle
  */
-JNIEXPORT jint JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_getConsoleMode
+JNIEXPORT jint JNICALL Java_org_aesh_terminal_detect_win_WinConsoleNativeJni_getConsoleMode
   (JNIEnv *env, jclass cls, jlong handle)
 {
 #ifdef _WIN32
@@ -89,11 +89,11 @@ JNIEXPORT jint JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_getCo
 }
 
 /*
- * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Class:     org_aesh_terminal_detect_win_WinConsoleNative
  * Method:    setConsoleMode
  * Returns:   true if successful, false on error/invalid handle
  */
-JNIEXPORT jboolean JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_setConsoleMode
+JNIEXPORT jboolean JNICALL Java_org_aesh_terminal_detect_win_WinConsoleNativeJni_setConsoleMode
   (JNIEnv *env, jclass cls, jlong handle, jint mode)
 {
 #ifdef _WIN32
@@ -106,11 +106,11 @@ JNIEXPORT jboolean JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_s
 }
 
 /*
- * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Class:     org_aesh_terminal_detect_win_WinConsoleNative
  * Method:    getConsoleOutputCP
  * Returns:   the output code page, or -1 on non-Windows
  */
-JNIEXPORT jint JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_getConsoleOutputCP
+JNIEXPORT jint JNICALL Java_org_aesh_terminal_detect_win_WinConsoleNativeJni_getConsoleOutputCP
   (JNIEnv *env, jclass cls)
 {
 #ifdef _WIN32
@@ -122,11 +122,11 @@ JNIEXPORT jint JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_getCo
 }
 
 /*
- * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Class:     org_aesh_terminal_detect_win_WinConsoleNative
  * Method:    getConsoleSize
  * Returns:   int[]{width, height} or NULL on error/invalid handle
  */
-JNIEXPORT jintArray JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_getConsoleSize
+JNIEXPORT jintArray JNICALL Java_org_aesh_terminal_detect_win_WinConsoleNativeJni_getConsoleSize
   (JNIEnv *env, jclass cls, jlong handle)
 {
 #ifdef _WIN32
@@ -148,7 +148,7 @@ JNIEXPORT jintArray JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_
 }
 
 /*
- * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Class:     org_aesh_terminal_detect_win_WinConsoleNative
  * Method:    readConsoleInputEvent
  * Returns:   int[] where first element is the event type:
  *            KEY_EVENT (1):                {1, keyDown, repeatCount, vKeyCode, unicodeChar, controlKeyState}
@@ -156,7 +156,7 @@ JNIEXPORT jintArray JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_
  *            WINDOW_BUFFER_SIZE_EVENT (4): {4, width, height}
  *            Returns NULL for other event types (focus, menu) or on error/invalid handle.
  */
-JNIEXPORT jintArray JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_readConsoleInputEvent
+JNIEXPORT jintArray JNICALL Java_org_aesh_terminal_detect_win_WinConsoleNativeJni_readConsoleInputEvent
   (JNIEnv *env, jclass cls, jlong handle)
 {
 #ifdef _WIN32
@@ -219,11 +219,11 @@ JNIEXPORT jintArray JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_
 }
 
 /*
- * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Class:     org_aesh_terminal_detect_win_WinConsoleNative
  * Method:    writeConsole
  * Returns:   true if all characters were written, false on error/partial write/invalid args
  */
-JNIEXPORT jboolean JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_writeConsole
+JNIEXPORT jboolean JNICALL Java_org_aesh_terminal_detect_win_WinConsoleNativeJni_writeConsole
   (JNIEnv *env, jclass cls, jlong handle, jcharArray buffer, jint length)
 {
 #ifdef _WIN32
@@ -246,11 +246,11 @@ JNIEXPORT jboolean JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_w
 }
 
 /*
- * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Class:     org_aesh_terminal_detect_win_WinConsoleNative
  * Method:    waitForSingleObject
  * Returns:   WAIT_OBJECT_0 (0), WAIT_TIMEOUT (0x102), or WAIT_FAILED (0xFFFFFFFF)
  */
-JNIEXPORT jint JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_waitForSingleObject
+JNIEXPORT jint JNICALL Java_org_aesh_terminal_detect_win_WinConsoleNativeJni_waitForSingleObject
   (JNIEnv *env, jclass cls, jlong handle, jint timeoutMs)
 {
 #ifdef _WIN32
@@ -263,11 +263,11 @@ JNIEXPORT jint JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_waitF
 }
 
 /*
- * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Class:     org_aesh_terminal_detect_win_WinConsoleNative
  * Method:    getNumberOfConsoleInputEvents
  * Returns:   the number of pending events, or -1 on error/invalid handle
  */
-JNIEXPORT jint JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_getNumberOfConsoleInputEvents
+JNIEXPORT jint JNICALL Java_org_aesh_terminal_detect_win_WinConsoleNativeJni_getNumberOfConsoleInputEvents
   (JNIEnv *env, jclass cls, jlong handle)
 {
 #ifdef _WIN32
@@ -283,13 +283,13 @@ JNIEXPORT jint JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_getNu
 }
 
 /*
- * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Class:     org_aesh_terminal_detect_win_WinConsoleNative
  * Method:    allocConsole
  * Returns:   true if a console was allocated, false on error or when the
  *            process already has one. Test-only surface for live-console
  *            CI tests (#290).
  */
-JNIEXPORT jboolean JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_allocConsole
+JNIEXPORT jboolean JNICALL Java_org_aesh_terminal_detect_win_WinConsoleNativeJni_allocConsole
   (JNIEnv *env, jclass cls)
 {
 #ifdef _WIN32
@@ -300,13 +300,13 @@ JNIEXPORT jboolean JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_a
 }
 
 /*
- * Class:     org_aesh_terminal_tty_impl_WinConsoleNative
+ * Class:     org_aesh_terminal_detect_win_WinConsoleNative
  * Method:    freeConsole
  * Returns:   true if detached, false otherwise. Releases only consoles
  *            allocated by allocConsole; detaching an interactive console
  *            discards its output.
  */
-JNIEXPORT jboolean JNICALL Java_org_aesh_terminal_tty_impl_WinConsoleNativeJni_freeConsole
+JNIEXPORT jboolean JNICALL Java_org_aesh_terminal_detect_win_WinConsoleNativeJni_freeConsole
   (JNIEnv *env, jclass cls)
 {
 #ifdef _WIN32

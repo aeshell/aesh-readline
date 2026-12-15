@@ -35,7 +35,7 @@ import org.aesh.readline.ReadlineBuilder;
 import org.aesh.readline.completion.Completion;
 import org.aesh.terminal.tty.ScreenRegion;
 import org.aesh.terminal.tty.SplitScreen;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 
 /**
  * Demonstrates split-screen mode (experimental).

@@ -39,6 +39,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.aesh.terminal.Attributes;
+import org.aesh.terminal.detect.win.WinConsoleNative;
 import org.aesh.terminal.io.Encoder;
 import org.aesh.terminal.tty.Capability;
 import org.aesh.terminal.tty.Signal;

@@ -28,8 +28,8 @@ import java.util.logging.Logger;
 import org.aesh.terminal.Attributes;
 import org.aesh.terminal.Device;
 import org.aesh.terminal.Terminal;
-import org.aesh.terminal.tty.DeviceBuilder;
 import org.aesh.terminal.tty.Signal;
+import org.aesh.terminal.tty.local.DeviceBuilder;
 import org.aesh.terminal.utils.LoggerUtil;
 import org.aesh.terminal.utils.TerminalEnvironment;
 

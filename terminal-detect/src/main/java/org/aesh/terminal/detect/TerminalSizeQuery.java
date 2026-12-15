@@ -27,7 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Optional;
 
-import org.aesh.terminal.tty.impl.WinConsoleNative;
+import org.aesh.terminal.detect.win.WinConsoleNative;
 
 /**
  * Point-in-time terminal size reads without a terminal session.

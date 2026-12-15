@@ -1,6 +1,6 @@
 [
   {
-    "name": "org.aesh.terminal.tty.impl.WinConsoleNativeJni",
+    "name": "org.aesh.terminal.detect.win.WinConsoleNativeJni",
     "methods": [
       { "name": "getStdHandle", "parameterTypes": ["int"] },
       { "name": "openConsoleOutput", "parameterTypes": [] },

@@ -25,6 +25,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import org.aesh.terminal.detect.win.WinConsoleNative;
 import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
@@ -41,7 +42,7 @@ public class WinConsoleNativeTest {
         try {
             // Force class loading which triggers native library load (JNI)
             // or FFM downcall handle creation (Java 22+).
-            Class.forName("org.aesh.terminal.tty.impl.WinConsoleNative");
+            Class.forName("org.aesh.terminal.detect.win.WinConsoleNative");
             // Verify a basic call works — in GraalVM native-image, FFM downcall
             // descriptors may not be registered, throwing MissingForeignRegistrationError
             // at invocation time rather than at class load time.

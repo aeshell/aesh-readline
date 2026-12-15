@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.ServiceLoader;
 
 import org.aesh.terminal.provider.TerminalProvider;
-import org.aesh.terminal.tty.TtyDetect;
+import org.aesh.terminal.tty.local.TtyDetect;
 import org.aesh.terminal.utils.OSUtils;
 import org.junit.Test;
 

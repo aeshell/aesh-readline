@@ -8,7 +8,7 @@ import org.aesh.readline.Readline;
 import org.aesh.readline.ReadlineBuilder;
 import org.aesh.readline.prompt.Prompt;
 import org.aesh.terminal.Attributes;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 
 /**
  * Demo showing the right prompt feature.

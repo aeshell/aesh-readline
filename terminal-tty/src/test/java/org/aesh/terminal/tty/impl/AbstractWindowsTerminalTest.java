@@ -24,6 +24,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.aesh.terminal.Attributes;
+import org.aesh.terminal.detect.win.WinConsoleNative;
 import org.aesh.terminal.tty.Size;
 import org.aesh.terminal.utils.TerminalEnvironment;
 import org.junit.Test;
