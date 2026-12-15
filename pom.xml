@@ -281,6 +281,54 @@
    </build>
 
    <profiles>
+     <!--
+       JPMS support while keeping Java 8 as the baseline: modules that ship
+       src/main/java11/module-info.java get it compiled with release 11 into
+       META-INF/versions/11 of a Multi-Release JAR. Java 8 ignores it, Java 11+
+       sees a named module. Automatic-Module-Name stays for Java 9/10.
+     -->
+     <profile>
+       <id>jpms-module-info</id>
+       <activation>
+         <file>
+           <exists>${basedir}/src/main/java11/module-info.java</exists>
+         </file>
+       </activation>
+       <build>
+         <plugins>
+           <plugin>
+             <groupId>org.apache.maven.plugins</groupId>
+             <artifactId>maven-compiler-plugin</artifactId>
+             <executions>
+               <execution>
+                 <id>compile-module-info</id>
+                 <goals>
+                   <goal>compile</goal>
+                 </goals>
+                 <configuration>
+                   <release>11</release>
+                   <compileSourceRoots>
+                     <compileSourceRoot>${project.basedir}/src/main/java11</compileSourceRoot>
+                   </compileSourceRoots>
+                   <multiReleaseOutput>true</multiReleaseOutput>
+                 </configuration>
+               </execution>
+             </executions>
+           </plugin>
+           <plugin>
+             <groupId>org.apache.maven.plugins</groupId>
+             <artifactId>maven-jar-plugin</artifactId>
+             <configuration>
+               <archive>
+                 <manifestEntries>
+                   <Multi-Release>true</Multi-Release>
+                 </manifestEntries>
+               </archive>
+             </configuration>
+           </plugin>
+         </plugins>
+       </build>
+     </profile>
      <profile>
        <id>release</id>
        <build>
