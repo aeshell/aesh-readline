@@ -30,7 +30,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
-import org.aesh.terminal.tty.impl.Win32JniProbeTransport;
+import org.aesh.terminal.detect.win.Win32JniProbeTransport;
 
 /**
  * Direct terminal color queries via OSC escape sequences.

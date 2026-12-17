@@ -22,6 +22,8 @@ package org.aesh.terminal.tty.impl;
 import java.util.function.LongSupplier;
 import java.util.function.LongUnaryOperator;
 
+import org.aesh.terminal.detect.win.WinConsoleNative;
+
 /**
  * The console output handle a Windows terminal draws on (#420).
  * <p>

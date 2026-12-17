@@ -32,7 +32,7 @@ import org.aesh.terminal.detect.TerminalDetection;
 import org.aesh.terminal.detect.TerminalSnapshot;
 import org.aesh.terminal.detect.TerminalSubscription;
 import org.aesh.terminal.tty.StatusLine;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 
 /**
  * Two consumers sharing one scoped capability result: a logger and a TUI

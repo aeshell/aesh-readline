@@ -29,7 +29,7 @@ import org.aesh.readline.cursor.CursorLocator;
 import org.aesh.readline.cursor.Line;
 import org.aesh.readline.prompt.Prompt;
 import org.aesh.terminal.formatting.Color;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 import org.junit.Assert;
 import org.junit.Test;
 

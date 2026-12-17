@@ -24,7 +24,7 @@ import java.io.IOException;
 import org.aesh.terminal.tty.MouseEvent;
 import org.aesh.terminal.tty.MouseTracking;
 import org.aesh.terminal.tty.Size;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 
 /**
  * Example demonstrating mouse tracking support.

@@ -191,8 +191,8 @@ public class SplitScreenImpl implements SplitScreen {
      */
     private void render(String text) {
         synchronized (renderLock) {
-            if (connection instanceof org.aesh.terminal.tty.TerminalConnection) {
-                ((org.aesh.terminal.tty.TerminalConnection) connection).writeRaw(text);
+            if (connection instanceof org.aesh.terminal.tty.local.TerminalConnection) {
+                ((org.aesh.terminal.tty.local.TerminalConnection) connection).writeRaw(text);
             } else {
                 connection.write(text);
             }
@@ -605,8 +605,8 @@ public class SplitScreenImpl implements SplitScreen {
      * We need the actual terminal size for layout calculations.
      */
     private Size getFullTerminalSize() {
-        if (connection instanceof org.aesh.terminal.tty.TerminalConnection) {
-            return ((org.aesh.terminal.tty.TerminalConnection) connection).getTerminal().getSize();
+        if (connection instanceof org.aesh.terminal.tty.local.TerminalConnection) {
+            return ((org.aesh.terminal.tty.local.TerminalConnection) connection).getTerminal().getSize();
         }
         return connection.size();
     }

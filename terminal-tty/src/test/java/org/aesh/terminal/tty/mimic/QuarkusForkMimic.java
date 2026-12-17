@@ -25,8 +25,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.aesh.terminal.Connection;
-import org.aesh.terminal.tty.TerminalConnection;
-import org.aesh.terminal.tty.TtyDetect;
+import org.aesh.terminal.tty.local.TerminalConnection;
+import org.aesh.terminal.tty.local.TtyDetect;
 import org.aesh.terminal.utils.OSUtils;
 
 /**

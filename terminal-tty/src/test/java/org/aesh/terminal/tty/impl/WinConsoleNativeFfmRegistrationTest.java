@@ -44,7 +44,7 @@ import org.junit.Test;
  */
 public class WinConsoleNativeFfmRegistrationTest {
 
-    private static final String WIN_CONSOLE_NATIVE = "org.aesh.terminal.tty.impl.WinConsoleNative";
+    private static final String WIN_CONSOLE_NATIVE = "org.aesh.terminal.detect.win.WinConsoleNative";
 
     private static final String[] HANDLES = {
             "GET_STD_HANDLE",

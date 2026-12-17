@@ -53,7 +53,7 @@ import org.aesh.readline.action.mappings.PrevHistory;
 import org.aesh.readline.action.mappings.Undo;
 import org.aesh.terminal.Device;
 import org.aesh.terminal.Key;
-import org.aesh.terminal.tty.DeviceBuilder;
+import org.aesh.terminal.tty.local.DeviceBuilder;
 import org.aesh.terminal.utils.Config;
 
 /**

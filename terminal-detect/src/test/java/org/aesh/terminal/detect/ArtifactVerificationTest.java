@@ -34,7 +34,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 
-import org.aesh.terminal.tty.impl.WinConsoleNative;
+import org.aesh.terminal.detect.win.WinConsoleNative;
 import org.junit.Test;
 
 /**
@@ -57,7 +57,7 @@ public class ArtifactVerificationTest {
     private static final String[] HOLDERS = {
             "org.aesh.terminal.detect.FfmPosix$Handles",
             "org.aesh.terminal.detect.Win32Probe$Handles",
-            "org.aesh.terminal.tty.impl.WinConsoleNative$CreateFile",
+            "org.aesh.terminal.detect.win.WinConsoleNative$CreateFile",
     };
 
     /**
@@ -98,10 +98,10 @@ public class ArtifactVerificationTest {
             return; // testNativeImagePropertiesExists will catch this
         }
         assertTrue("native-image.properties must defer the JNI facade static init to run time",
-                content.contains("org.aesh.terminal.tty.impl.WinConsoleNative,"));
+                content.contains("org.aesh.terminal.detect.win.WinConsoleNative,"));
         assertTrue("native-image.properties must defer the JNI bridge static init "
                 + "(DLL load) to run time",
-                content.contains("org.aesh.terminal.tty.impl.WinConsoleNativeJni"));
+                content.contains("org.aesh.terminal.detect.win.WinConsoleNativeJni"));
     }
 
     private String readFileContent(File configFile) {
@@ -212,7 +212,7 @@ public class ArtifactVerificationTest {
         // WinConsoleNative must be loadable on any platform. Its static
         // initializer has an OS guard that skips loadLibrary() on non-Windows.
         try {
-            Class.forName("org.aesh.terminal.tty.impl.WinConsoleNative");
+            Class.forName("org.aesh.terminal.detect.win.WinConsoleNative");
         } catch (UnsatisfiedLinkError | ExceptionInInitializerError e) {
             fail("WinConsoleNative class should be loadable on any platform "
                     + "without errors. Got: " + e);
@@ -243,7 +243,7 @@ public class ArtifactVerificationTest {
         // UnsatisfiedLinkError on every Windows call.
         Class<?> jni;
         try {
-            jni = Class.forName("org.aesh.terminal.tty.impl.WinConsoleNativeJni");
+            jni = Class.forName("org.aesh.terminal.detect.win.WinConsoleNativeJni");
         } catch (ClassNotFoundException e) {
             fail("WinConsoleNativeJni must exist as the JNI binding holder (#342)");
             return;
@@ -279,9 +279,9 @@ public class ArtifactVerificationTest {
         assertNotNull("Could not read jni-config.json", content);
         assertTrue("jni-config.json must register the JNI bridge class, "
                 + "not the facade (#342)",
-                content.contains("org.aesh.terminal.tty.impl.WinConsoleNativeJni"));
+                content.contains("org.aesh.terminal.detect.win.WinConsoleNativeJni"));
         assertFalse("jni-config.json must not register native methods on the facade (#342)",
-                content.contains("\"name\": \"org.aesh.terminal.tty.impl.WinConsoleNative\""));
+                content.contains("\"name\": \"org.aesh.terminal.detect.win.WinConsoleNative\""));
         assertTrue("jni-config.json must register the CONOUT$ binding (#420)",
                 content.contains("\"openConsoleOutput\""));
     }
@@ -318,7 +318,7 @@ public class ArtifactVerificationTest {
         assertNotNull("Could not read native-image.properties", content);
         assertTrue("native-image.properties must defer the JNI bridge static init "
                 + "(DLL load) to run time (#342)",
-                content.contains("org.aesh.terminal.tty.impl.WinConsoleNativeJni"));
+                content.contains("org.aesh.terminal.detect.win.WinConsoleNativeJni"));
     }
 
     @Test

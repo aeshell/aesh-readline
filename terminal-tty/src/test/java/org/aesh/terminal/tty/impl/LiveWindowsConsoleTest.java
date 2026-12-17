@@ -22,6 +22,7 @@ import static org.junit.Assert.fail;
 import java.io.IOException;
 
 import org.aesh.terminal.Attributes;
+import org.aesh.terminal.detect.win.WinConsoleNative;
 import org.junit.AfterClass;
 import org.junit.Assume;
 import org.junit.BeforeClass;

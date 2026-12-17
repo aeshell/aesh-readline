@@ -33,7 +33,7 @@ import java.util.function.Consumer;
 import org.aesh.readline.TestTerminal;
 import org.aesh.terminal.Attributes;
 import org.aesh.terminal.tty.Signal;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 import org.aesh.terminal.utils.Config;
 import org.junit.Assert;
 import org.junit.Test;

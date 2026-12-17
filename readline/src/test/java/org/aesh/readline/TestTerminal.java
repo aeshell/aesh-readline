@@ -27,8 +27,8 @@ import java.util.function.Consumer;
 
 import org.aesh.readline.prompt.Prompt;
 import org.aesh.terminal.Terminal;
-import org.aesh.terminal.tty.TerminalConnection;
 import org.aesh.terminal.tty.impl.LineDisciplineTerminal;
+import org.aesh.terminal.tty.local.TerminalConnection;
 
 /**
  * @author <a href="mailto:spederse@redhat.com">Ståle W. Pedersen</a>

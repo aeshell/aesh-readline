@@ -31,7 +31,7 @@ import org.aesh.readline.Readline;
 import org.aesh.readline.ReadlineBuilder;
 import org.aesh.terminal.tty.Signal;
 import org.aesh.terminal.tty.StatusLine;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 
 /**
  * Demonstrates StatusLine — persistent status lines between scrolling

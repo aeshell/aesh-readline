@@ -3,6 +3,10 @@
 # Cross-compile from Linux (x86_64):
 #   make JAVA_HOME=/path/to/jdk
 #
+# The shipped x86_64 DLL links msvcrt.dll (Debian's mingw-w64 default). Newer
+# mingw-w64 toolchains (e.g. Homebrew's) default to UCRT; keep msvcrt with:
+#   make CC="x86_64-w64-mingw32-gcc -mcrtdll=msvcrt-os" JAVA_HOME=/path/to/jdk
+#
 # Cross-compile from Linux (aarch64): Debian's mingw-w64 has no aarch64
 # target; use the llvm-mingw toolchain, either installed locally or via
 # its container image:

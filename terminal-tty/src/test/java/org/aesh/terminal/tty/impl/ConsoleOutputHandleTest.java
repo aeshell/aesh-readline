@@ -21,6 +21,7 @@ package org.aesh.terminal.tty.impl;
 
 import static org.junit.Assert.assertEquals;
 
+import org.aesh.terminal.detect.win.WinConsoleNative;
 import org.junit.Test;
 
 /**

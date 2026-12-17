@@ -25,7 +25,7 @@ import java.nio.charset.Charset;
 import java.util.List;
 
 import org.aesh.terminal.tty.SplitScreen;
-import org.aesh.terminal.tty.TerminalConnection;
+import org.aesh.terminal.tty.local.TerminalConnection;
 import org.junit.Test;
 
 /**

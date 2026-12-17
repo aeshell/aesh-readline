@@ -25,7 +25,7 @@
   {
     "name": "java.io.Console",
     "condition": {
-      "typeReachable": "org.aesh.terminal.tty.TtyDetect"
+      "typeReachable": "org.aesh.terminal.tty.local.TtyDetect"
     },
     "methods": [
       { "name": "isTerminal", "parameterTypes": [] }

@@ -29,7 +29,7 @@ import org.aesh.readline.tty.terminal.TestReadlineConnection;
 import org.aesh.terminal.Device;
 import org.aesh.terminal.Key;
 import org.aesh.terminal.tty.Capability;
-import org.aesh.terminal.tty.DeviceBuilder;
+import org.aesh.terminal.tty.local.DeviceBuilder;
 import org.junit.Test;
 
 /**
