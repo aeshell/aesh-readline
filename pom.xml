@@ -66,7 +66,7 @@
       <netty.version>4.2.22.Final</netty.version>
       <jackson.version>2.23.1</jackson.version>
       <junit.version>4.13.2</junit.version>
-      <tyrus.version>2.2.2</tyrus.version>
+      <tyrus.version>2.2.3</tyrus.version>
 
       <!-- maven-compiler-plugin -->
       <maven.compiler.release>8</maven.compiler.release>
